@@ -1,7 +1,7 @@
 # 主题变体：Finance Light（金融浅色 · 方向 B）
 
 用于与方向 A（工业深色蓝灰钢）对比的第二套主题语言：**高保真桌面端金融仪表盘**风格。
-参考实现：`finance-demo/index.html`；截图：`finance-demo/shots/`。
+参考实现：`finance-demo/index.html`（独立金融演示）；已落地到 LabEquip 实验室设备管理平台（根目录 `index.html` / `styles.css` / `app.js`，截图 `ui-preview/finance-light/`）。
 
 ## 适用场景
 

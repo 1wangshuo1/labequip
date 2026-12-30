@@ -12,12 +12,12 @@
 
   const CATEGORIES = ['分析仪器', '通用设备', '计量器具', '计算机类', '安全防护', '其他'];
   const CATEGORY_COLORS = {
-    '分析仪器': '#36c2ff',
-    '通用设备': '#35d07f',
-    '计量器具': '#ffb547',
-    '计算机类': '#a78bfa',
-    '安全防护': '#f472b6',
-    '其他': '#708594',
+    '分析仪器': '#4F7FB8',
+    '通用设备': '#3E9488',
+    '计量器具': '#B58A4A',
+    '计算机类': '#6A6FC0',
+    '安全防护': '#B25E79',
+    '其他': '#94A0B3',
   };
 
   const EQ_STATUS = {
@@ -93,7 +93,7 @@
     const ch = Array.from(s)[0];
     let h = 0;
     for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360;
-    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${h} 42% 22%);color:hsl(${h} 85% 76%);box-shadow:inset 0 0 0 1px hsl(${h} 45% 42% / .6)">${esc(ch)}</span>`;
+    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${h} 48% 92%);color:hsl(${h} 42% 36%)">${esc(ch)}</span>`;
   }
 
   /* ========================================================
@@ -110,6 +110,8 @@
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
     eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.2A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+    trendUp: '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -147,6 +149,8 @@
     equipment: [],
     borrows: [],
     maintenance: [],
+    dashBorrowTab: 'all',
+    assetHidden: false,
     filters: {
       equipment: { q: '', category: '', status: '', cal: '' },
       borrow: { q: '', tab: 'all' },
@@ -598,9 +602,9 @@
      十、渲染 · 仪表盘
      ======================================================== */
   function statCard({ key, bg, fg, tint, iconName, label, value, unit, foot }) {
-    return `<button type="button" class="stat-card" data-kpi="${esc(key)}" style="--tint:${tint};--kpi-color:${fg}" aria-label="${esc(label)}：点击查看">
+    return `<button type="button" class="stat-card" data-kpi="${esc(key)}" style="--kpi-color:${fg}" aria-label="${esc(label)}：点击查看">
       <span class="stat-top">
-        <span class="stat-icon" style="background:${bg};color:${fg};border-color:${tint}">${icon(iconName, 19)}</span>
+        <span class="stat-icon" style="background:${bg};color:${fg}">${icon(iconName, 19)}</span>
         <span class="stat-go" aria-hidden="true">${icon('arrowRight', 15)}</span>
       </span>
       <span class="stat-label">${label}</span>
@@ -621,9 +625,20 @@
       return seg;
     }).join('');
     return `<svg viewBox="0 0 140 140" role="img" aria-label="设备分类分布环形图">
-      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#132536" stroke-width="15"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#EEF1F5" stroke-width="15"/>
       <g transform="rotate(-90 ${cx} ${cy})">${circles}</g>
     </svg>`;
+  }
+
+  /* 点阵迷你趋势图：点 5px + 间距 3px = 8px 栅格节距；values 为每列亮起的点数（0–rows） */
+  function renderDots(el, values, rows = 5) {
+    if (!el) return;
+    el.style.gridTemplateColumns = `repeat(${values.length}, 5px)`;
+    let html = '';
+    for (const v of values) {
+      for (let r = 0; r < rows; r++) html += `<i${r >= rows - v ? ' class="on"' : ''}></i>`;
+    }
+    el.innerHTML = html;
   }
 
   function buildReminders() {
@@ -722,29 +737,29 @@
     /* ---- 统计卡片 ---- */
     const stats = [
       statCard({
-        key: 'total', bg: 'rgba(54,194,255,.14)', fg: '#36c2ff', tint: 'rgba(54,194,255,.32)', iconName: 'box',
+        key: 'total', bg: 'var(--indigo-bg)', fg: 'var(--indigo-ink)', iconName: 'box',
         label: '设备总数', value: total, unit: '台',
         foot: `在用资产总值 <strong>${fmtWan(totalValue)}</strong>`,
       }),
       statCard({
-        key: 'available', bg: 'rgba(53,208,127,.14)', fg: '#35d07f', tint: 'rgba(53,208,127,.32)', iconName: 'checkCircle',
+        key: 'available', bg: 'var(--green-bg)', fg: 'var(--green-ink)', iconName: 'checkCircle',
         label: '空闲可用', value: available, unit: '台',
         foot: `可用率 <strong>${availRate}%</strong> · 停用 ${retired} 台`,
       }),
       statCard({
-        key: 'borrowed', bg: 'rgba(45,226,166,.12)', fg: '#2de2a6', tint: 'rgba(45,226,166,.30)', iconName: 'borrow',
+        key: 'borrowed', bg: 'var(--blue-bg)', fg: 'var(--blue-ink)', iconName: 'borrow',
         label: '借出使用中', value: borrowed, unit: '台',
         foot: overdueBorrows
           ? `<span class="t-down">${icon('alert', 13)}${overdueBorrows} 台已逾期未还</span>`
           : `<span class="t-up">${icon('checkCircle', 13)}全部按期借用中</span>`,
       }),
       statCard({
-        key: 'maintenance', bg: 'rgba(255,181,71,.14)', fg: '#ffb547', tint: 'rgba(255,181,71,.32)', iconName: 'wrench',
+        key: 'maintenance', bg: 'var(--amber-bg)', fg: 'var(--amber-ink)', iconName: 'wrench',
         label: '维修保养中', value: maintenance, unit: '台',
         foot: `进行中任务 <strong>${ongoingMaint}</strong> 项`,
       }),
       statCard({
-        key: 'calibration', bg: 'rgba(255,93,93,.14)', fg: '#ff7b7b', tint: 'rgba(255,93,93,.32)', iconName: 'clock',
+        key: 'calibration', bg: 'var(--red-bg)', fg: 'var(--red-ink)', iconName: 'clock',
         label: '校准提醒', value: calSoonList.length, unit: '台',
         foot: calOverdue
           ? `<span class="t-down">${icon('alert', 13)}${calOverdue} 台已逾期</span> · 30 天内到期`
@@ -767,6 +782,148 @@
           </button>`).join('')}</div>
          ${reminders.length > shownReminders.length ? `<p class="reminder-more">另有 ${reminders.length - shownReminders.length} 项提醒，可前往对应页面查看</p>` : ''}`
       : `<div class="reminder-allgood">${icon('checkCircle', 18)}<span>一切正常，暂无待办提醒</span></div>`;
+
+    /* ---- 余额总览（资产总值 + 点阵走势）+ 借还流转概览 ---- */
+    const assetDisplay = Number(totalValue || 0).toLocaleString('zh-CN');
+    const returnedCount = state.borrows.filter(b => b.returnDate).length;
+    const totalBorrows = state.borrows.length || 1;
+    const returnedPct = Math.round((returnedCount / totalBorrows) * 100);
+    const overduePct = overdueBorrows ? Math.max(4, Math.round((overdueBorrows / totalBorrows) * 100)) : 0;
+
+    const series14 = [];
+    for (let d = 13; d >= 0; d--) {
+      const ref = shiftDays(-d, today);
+      series14.push(state.borrows.filter(b => String(b.borrowDate) <= ref && (!b.returnDate || String(b.returnDate) > ref)).length);
+    }
+    const maxSeries = Math.max(1, ...series14);
+    const dotValues = series14.map(c => (c === 0 ? 0 : Math.max(1, Math.round((c / maxSeries) * 5))));
+    const activeNow = state.borrows.filter(b => !b.returnDate).length;
+
+    const heroHTML = `
+      <article class="card balance-card" aria-label="资产余额总览">
+        <div class="balance-main">
+          <div class="balance-top">
+            <span class="eyebrow">在用资产总值</span>
+            <span class="trend-tag up">${icon('trendUp', 13)}可用率 ${availRate}%</span>
+          </div>
+          <div class="balance-line">
+            <span class="currency">¥</span>
+            <strong class="num" id="assetTotalVal" data-real="${esc(assetDisplay)}" data-mask="••••••••">${state.assetHidden ? '••••••••' : esc(assetDisplay)}</strong>
+            <button type="button" class="eye-btn" id="assetEyeBtn" aria-label="${state.assetHidden ? '显示金额' : '隐藏金额'}" title="${state.assetHidden ? '显示金额' : '隐藏金额'}">${icon(state.assetHidden ? 'eyeOff' : 'eye', 17)}</button>
+          </div>
+          <div class="balance-meta">
+            <div class="meta-item"><span>在册设备</span><b class="num">${total} 台</b></div>
+            <i class="v-sep" aria-hidden="true"></i>
+            <div class="meta-item"><span>空闲可用</span><b class="num">${available} 台</b></div>
+            <i class="v-sep" aria-hidden="true"></i>
+            <div class="meta-item"><span>停用设备</span><b class="num">${retired} 台</b></div>
+          </div>
+        </div>
+        <div class="balance-spark">
+          <div class="spark-top">
+            <span>近 14 天在借设备走势</span>
+            <b class="num">当前在借 ${activeNow} 台</b>
+          </div>
+          <div class="dots" id="borrowDots" role="img" aria-label="近 14 天在借设备走势，当前在借 ${activeNow} 台"></div>
+          <div class="spark-axis"><span>13 天前</span><span>7 天前</span><span>今天</span></div>
+        </div>
+      </article>
+      <article class="card flow-card" aria-label="借还流转概览">
+        <div class="card-head-row">
+          <h2 class="card-title">借还流转概览</h2>
+          <span class="chip-soft">共 ${state.borrows.length} 条记录</span>
+        </div>
+        <div class="flow-list">
+          <div class="flow-item">
+            <div class="flow-top">
+              <span class="flow-label"><i class="flow-dot g" aria-hidden="true"></i>已归还</span>
+              <b class="num flow-amt in">${returnedCount} 次</b>
+            </div>
+            <div class="bar" aria-hidden="true"><i class="fill-green" style="width:${returnedPct}%"></i></div>
+          </div>
+          <div class="flow-item">
+            <div class="flow-top">
+              <span class="flow-label"><i class="flow-dot r" aria-hidden="true"></i>逾期未还</span>
+              <b class="num flow-amt">${overdueBorrows} 条</b>
+            </div>
+            <div class="bar" aria-hidden="true"><i class="fill-red" style="width:${overduePct}%"></i></div>
+          </div>
+        </div>
+        <div class="flow-foot">
+          <div class="flow-net"><span>待办提醒</span><b class="num">${reminders.length} 项</b></div>
+          <span class="trend-tag ${overdueBorrows ? 'down' : 'up'}">${overdueBorrows ? `逾期 ${overdueBorrows} 条` : '全部按期'}</span>
+        </div>
+      </article>`;
+
+    /* ---- 借还流水（Tabs + 账单式卡片） ---- */
+    const billsSorted = [...state.borrows].sort((a, b) => String(b.borrowDate).localeCompare(String(a.borrowDate)) || String(b.id).localeCompare(String(a.id)));
+    const borrowTabDefs = [
+      { key: 'all', label: '全部', count: state.borrows.length },
+      { key: 'active', label: '借出中', count: state.borrows.filter(b => !b.returnDate).length },
+      { key: 'returned', label: '已归还', count: returnedCount },
+      { key: 'overdue', label: '已逾期', count: overdueBorrows, danger: true },
+    ];
+    if (!borrowTabDefs.some(t => t.key === state.dashBorrowTab)) state.dashBorrowTab = 'all';
+    const tagClsMap = { ok: 'ok', info: 'info', warn: 'warn', danger: 'bad' };
+    const billIconMap = {
+      ok: { tone: 't-green', name: 'checkCircle' },
+      info: { tone: 't-indigo', name: 'borrow' },
+      warn: { tone: 't-amber', name: 'clock' },
+      danger: { tone: 't-red', name: 'alert' },
+    };
+
+    function dashBills() {
+      const tab = state.dashBorrowTab;
+      return billsSorted.filter(b => {
+        const k = borrowInfo(b).key;
+        if (tab === 'active') return !b.returnDate;
+        if (tab === 'returned') return !!b.returnDate;
+        if (tab === 'overdue') return k === 'overdue';
+        return true;
+      });
+    }
+    function billRowHTML(b) {
+      const info = borrowInfo(b);
+      const mi = billIconMap[info.cls] || billIconMap.info;
+      return `<li><button type="button" class="bill" data-goto="borrow" data-q="${esc(b.borrower)}" title="查看 ${esc(b.borrower)} 的借还记录">
+        <span class="bill-ico ${mi.tone}" aria-hidden="true">${icon(mi.name, 18)}</span>
+        <span class="bill-main">
+          <b>${esc(b.borrower)} 借用 ${esc(eqName(b.equipmentId))}</b>
+          <span>${esc(b.department || '未填写部门')} · 借出 ${esc(b.borrowDate)} · 应还 ${esc(b.dueDate)}</span>
+        </span>
+        <span class="bill-code mono">${esc(b.equipmentId)}</span>
+        <span class="tag ${tagClsMap[info.cls] || 'info'}"><i class="dot" aria-hidden="true"></i>${esc(info.label)}</span>
+      </button></li>`;
+    }
+
+    const billsHTML = `
+      <section class="card bills-card" aria-label="借还流水">
+        <div class="bills-head">
+          <div>
+            <h2 class="card-title">借还流水</h2>
+            <p class="card-sub">按借出日期倒序 · 点击卡片查看对应借还记录</p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="按状态筛选借还流水" id="dashBorrowTabs">
+            ${borrowTabDefs.map(t => `<button type="button" class="tab${state.dashBorrowTab === t.key ? ' active' : ''}" role="tab" aria-selected="${state.dashBorrowTab === t.key}" data-dash-tab="${t.key}">${t.label} <span class="tab-count${t.danger ? ' danger' : ''}">${t.count}</span></button>`).join('')}
+          </div>
+        </div>
+        <ul class="bill-list" id="dashBillList"></ul>
+        <div class="bills-foot">
+          <span id="dashBillSummary"></span>
+          <button type="button" class="link-btn" data-goto="borrow">查看全部记录 ${icon('arrowRight', 15)}</button>
+        </div>
+      </section>`;
+
+    const remindersSection = `
+      <section class="card reminders-card" aria-label="待办提醒">
+        <div class="card-head-row">
+          <div>
+            <h2 class="card-title">待办提醒 ${reminders.length ? `<span class="count-pill">${reminders.length}</span>` : ''}</h2>
+            <p class="card-sub">逾期借用、校准到期与维护计划 · 点击前往处理</p>
+          </div>
+        </div>
+        ${reminderHTML}
+      </section>`;
 
     /* ---- 分类环图 ---- */
     const catData = CATEGORIES
@@ -804,42 +961,21 @@
       ? `<div class="bar-list">${locData.map((d, i) => `
           <button type="button" class="bar-row bar-btn" data-goto="equipment" data-q="${esc(d.label)}" title="查看位于「${esc(d.label)}」的设备">
             <span class="bar-meta"><span>${esc(d.label)}</span><b>${d.value} 台</b></span>
-            <span class="bar-track"><span class="bar-fill" style="width:${((d.value / maxLoc) * 100).toFixed(1)}%;animation-delay:${i * 55}ms"></span></span>
+            <span class="bar-track"><span class="bar-fill" style="width:${((d.value / maxLoc) * 100).toFixed(1)}%;animation-delay:${i * 45}ms"></span></span>
           </button>`).join('')}</div>`
       : `<div class="mini-empty">${icon('box', 24)}<span>暂无位置数据</span></div>`;
 
-    /* ---- 最近借还动态 ---- */
-    const recent = [...state.borrows]
-      .sort((a, b) => String(b.borrowDate).localeCompare(String(a.borrowDate)) || String(b.id).localeCompare(String(a.id)))
-      .slice(0, 5);
-    const recentHTML = recent.length
-      ? `<div class="activity-list">${recent.map(b => {
-          const info = borrowInfo(b);
-          return `<button type="button" class="activity" data-goto="borrow" data-q="${esc(b.borrower)}" title="查看 ${esc(b.borrower)} 的借还记录">
-            ${avatar(b.borrower, 34)}
-            <span class="activity-main">
-              <span class="activity-title">${esc(b.borrower)} 借用了 ${esc(eqName(b.equipmentId))}</span>
-              <span class="activity-sub">${esc(b.department || '未填写部门')} · 借出 ${esc(shortDate(b.borrowDate))} · 应还 ${esc(shortDate(b.dueDate))}</span>
-            </span>
-            ${statusBadge(info.cls, info.label)}
-          </button>`;
-        }).join('')}</div>`
-      : `<div class="mini-empty">${icon('borrow', 24)}<span>暂无借用记录</span></div>`;
-
     el.innerHTML = `
+      <div class="overview-row">${heroHTML}</div>
+
       <div class="stats-grid">${stats}</div>
 
-      <section class="card reminders-card" aria-label="待办提醒">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">待办提醒 ${reminders.length ? `<span class="count-pill">${reminders.length}</span>` : ''}</h2>
-            <p class="card-sub">逾期借用、校准到期与维护计划，点击卡片可前往对应页面处理</p>
-          </div>
-        </div>
-        ${reminderHTML}
-      </section>
+      <div class="board-row">
+        ${billsHTML}
+        ${remindersSection}
+      </div>
 
-      <div class="dash-grid">
+      <div class="insight-row">
         <section class="card dash-card" aria-label="设备分类分布">
           <div class="card-head">
             <div>
@@ -859,18 +995,55 @@
           </div>
           ${barsHTML}
         </section>
-
-        <section class="card dash-card dash-recent" aria-label="最近借还动态">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">最近借还动态</h2>
-              <p class="card-sub">最新 5 条借用记录 · 点击查看对应借还记录</p>
-            </div>
-            <button type="button" class="card-link" data-goto="borrow">查看全部 ${icon('arrowRight', 14)}</button>
-          </div>
-          ${recentHTML}
-        </section>
       </div>`;
+
+    /* ---- 绑定：点阵走势、流水 Tabs、金额显示切换 ---- */
+    renderDots(document.getElementById('borrowDots'), dotValues, 5);
+
+    const dashListEl = document.getElementById('dashBillList');
+    const dashSumEl = document.getElementById('dashBillSummary');
+    const dashTabsEl = document.getElementById('dashBorrowTabs');
+
+    function renderDashBills() {
+      if (!dashListEl) return;
+      const list = dashBills();
+      const label = (borrowTabDefs.find(t => t.key === state.dashBorrowTab) || borrowTabDefs[0]).label;
+      dashListEl.innerHTML = list.length
+        ? list.map(billRowHTML).join('')
+        : `<li class="bill-empty">${icon('borrow', 20)}<b>暂无「${esc(label)}」记录</b><span>切换其他标签，或前往借还记录查看全部</span></li>`;
+      if (dashSumEl) {
+        dashSumEl.textContent = state.dashBorrowTab === 'all'
+          ? `显示全部 ${list.length} 条记录`
+          : `筛选：${label} — 显示 ${list.length} / ${state.borrows.length} 条`;
+      }
+    }
+    if (dashTabsEl) {
+      dashTabsEl.addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-dash-tab]');
+        if (!btn || btn.dataset.dashTab === state.dashBorrowTab) return;
+        state.dashBorrowTab = btn.dataset.dashTab;
+        dashTabsEl.querySelectorAll('[data-dash-tab]').forEach((b) => {
+          const on = b.dataset.dashTab === state.dashBorrowTab;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+        });
+        renderDashBills();
+      });
+    }
+    renderDashBills();
+
+    const eyeBtn = document.getElementById('assetEyeBtn');
+    const totalEl = document.getElementById('assetTotalVal');
+    if (eyeBtn && totalEl) {
+      eyeBtn.addEventListener('click', () => {
+        state.assetHidden = !state.assetHidden;
+        totalEl.textContent = state.assetHidden ? (totalEl.dataset.mask || '••••••••') : totalEl.dataset.real;
+        eyeBtn.innerHTML = icon(state.assetHidden ? 'eyeOff' : 'eye', 17);
+        const label = state.assetHidden ? '显示金额' : '隐藏金额';
+        eyeBtn.setAttribute('aria-label', label);
+        eyeBtn.title = label;
+      });
+    }
   }
 
   /* ========================================================
@@ -1785,6 +1958,8 @@
           borrow: { q: '', tab: 'all' },
           maintenance: { tab: 'all' },
         };
+        state.dashBorrowTab = 'all';
+        state.assetHidden = false;
         persist(); renderAll();
         toast('已重置为演示数据', 'info');
       },

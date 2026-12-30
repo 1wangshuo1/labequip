@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="LabEquip 实验室设备管理平台：设备台账、借还登记、维护保养与到期提醒，一站式管理实验室仪器设备。" />
   <title>LabEquip · 实验室设备管理平台</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23112333'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='%2336c2ff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234659A8'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
-  <meta name="theme-color" content="#102131" />
+  <meta name="theme-color" content="#F5F7FA" />
 </head>
 <body>
   <div class="app">
-    <!-- ============ 侧边栏 ============ -->
+    <!-- ============ 侧边栏（240px 固定 · 三大组导航 · 彩色模块图标） ============ -->
     <aside class="sidebar" id="sidebar" aria-label="侧边导航">
       <a class="brand" href="#/dashboard" aria-label="LabEquip 首页">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
         </span>
         <span class="brand-text">
           <strong>LabEquip</strong>
@@ -23,23 +23,37 @@
         </span>
       </a>
 
-      <div class="nav-label">工作台</div>
       <nav class="nav" aria-label="主导航">
-        <button type="button" class="nav-item" data-view="dashboard">
-          <span data-icon="dashboard" data-size="19"></span><span>仪表盘</span>
-        </button>
-        <button type="button" class="nav-item" data-view="equipment">
-          <span data-icon="equipment" data-size="19"></span><span>设备台账</span>
-          <span class="nav-count" id="navCountEquipment"></span>
-        </button>
-        <button type="button" class="nav-item" data-view="borrow">
-          <span data-icon="borrow" data-size="19"></span><span>借还记录</span>
-          <span class="nav-count" id="navCountBorrow"></span>
-        </button>
-        <button type="button" class="nav-item" data-view="maintenance">
-          <span data-icon="maintenance" data-size="19"></span><span>维护保养</span>
-          <span class="nav-count" id="navCountMaintenance"></span>
-        </button>
+        <div class="nav-group">
+          <div class="nav-label">总览</div>
+          <button type="button" class="nav-item" data-view="dashboard">
+            <span class="nav-ico ico-indigo"><span data-icon="dashboard" data-size="16"></span></span>
+            <span class="nav-text">仪表盘</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">资产流转</div>
+          <button type="button" class="nav-item" data-view="equipment">
+            <span class="nav-ico ico-blue"><span data-icon="equipment" data-size="16"></span></span>
+            <span class="nav-text">设备台账</span>
+            <span class="nav-count" id="navCountEquipment"></span>
+          </button>
+          <button type="button" class="nav-item" data-view="borrow">
+            <span class="nav-ico ico-amber"><span data-icon="borrow" data-size="16"></span></span>
+            <span class="nav-text">借还记录</span>
+            <span class="nav-count" id="navCountBorrow"></span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-label">运维保障</div>
+          <button type="button" class="nav-item" data-view="maintenance">
+            <span class="nav-ico ico-teal"><span data-icon="maintenance" data-size="16"></span></span>
+            <span class="nav-text">维护保养</span>
+            <span class="nav-count" id="navCountMaintenance"></span>
+          </button>
+        </div>
       </nav>
 
       <div class="sidebar-foot">
@@ -58,7 +72,7 @@
     <!-- ============ 主内容区 ============ -->
     <main class="main">
       <header class="topbar">
-        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="打开导航菜单"><span data-icon="menu" data-size="21"></span></button>
+        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="打开导航菜单"><span data-icon="menu" data-size="20"></span></button>
         <div class="topbar-title">
           <h1 id="pageTitle">仪表盘</h1>
           <p id="pageSubtitle">实验室设备运行总览</p>

@@ -12,12 +12,12 @@
 
   const CATEGORIES = ['分析仪器', '通用设备', '计量器具', '计算机类', '安全防护', '其他'];
   const CATEGORY_COLORS = {
-    '分析仪器': '#3b82f6',
-    '通用设备': '#14b8a6',
-    '计量器具': '#f59e0b',
-    '计算机类': '#8b5cf6',
-    '安全防护': '#ec4899',
-    '其他': '#94a3b8',
+    '分析仪器': '#36c2ff',
+    '通用设备': '#35d07f',
+    '计量器具': '#ffb547',
+    '计算机类': '#a78bfa',
+    '安全防护': '#f472b6',
+    '其他': '#708594',
   };
 
   const EQ_STATUS = {
@@ -93,7 +93,7 @@
     const ch = Array.from(s)[0];
     let h = 0;
     for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360;
-    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${h} 78% 92%);color:hsl(${h} 52% 36%)">${esc(ch)}</span>`;
+    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${h} 42% 22%);color:hsl(${h} 85% 76%);box-shadow:inset 0 0 0 1px hsl(${h} 45% 42% / .6)">${esc(ch)}</span>`;
   }
 
   /* ========================================================
@@ -468,9 +468,9 @@
      十、渲染 · 仪表盘
      ======================================================== */
   function statCard({ bg, fg, tint, iconName, label, value, unit, foot }) {
-    return `<article class="stat-card" style="--tint:${tint}">
+    return `<article class="stat-card" style="--tint:${tint};--kpi-color:${fg}">
       <div class="stat-top">
-        <span class="stat-icon" style="background:${bg};color:${fg}">${icon(iconName, 19)}</span>
+        <span class="stat-icon" style="background:${bg};color:${fg};border-color:${tint}">${icon(iconName, 19)}</span>
       </div>
       <div class="stat-label">${label}</div>
       <div class="stat-value">${value}${unit ? `<small>${unit}</small>` : ''}</div>
@@ -490,7 +490,7 @@
       return seg;
     }).join('');
     return `<svg viewBox="0 0 140 140" role="img" aria-label="设备分类分布环形图">
-      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#eef2f8" stroke-width="15"/>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#132536" stroke-width="15"/>
       <g transform="rotate(-90 ${cx} ${cy})">${circles}</g>
     </svg>`;
   }
@@ -591,29 +591,29 @@
     /* ---- 统计卡片 ---- */
     const stats = [
       statCard({
-        bg: '#e8f0ff', fg: '#2563eb', tint: 'rgba(59,130,246,.12)', iconName: 'box',
+        bg: 'rgba(54,194,255,.14)', fg: '#36c2ff', tint: 'rgba(54,194,255,.32)', iconName: 'box',
         label: '设备总数', value: total, unit: '台',
         foot: `在用资产总值 <strong>${fmtWan(totalValue)}</strong>`,
       }),
       statCard({
-        bg: '#e2f7ee', fg: '#059669', tint: 'rgba(16,185,129,.12)', iconName: 'checkCircle',
+        bg: 'rgba(53,208,127,.14)', fg: '#35d07f', tint: 'rgba(53,208,127,.32)', iconName: 'checkCircle',
         label: '空闲可用', value: available, unit: '台',
         foot: `可用率 <strong>${availRate}%</strong> · 停用 ${retired} 台`,
       }),
       statCard({
-        bg: '#dff5f4', fg: '#0d9488', tint: 'rgba(20,184,166,.12)', iconName: 'borrow',
+        bg: 'rgba(45,226,166,.12)', fg: '#2de2a6', tint: 'rgba(45,226,166,.30)', iconName: 'borrow',
         label: '借出使用中', value: borrowed, unit: '台',
         foot: overdueBorrows
           ? `<span class="t-down">${icon('alert', 13)}${overdueBorrows} 台已逾期未还</span>`
           : `<span class="t-up">${icon('checkCircle', 13)}全部按期借用中</span>`,
       }),
       statCard({
-        bg: '#fef2d6', fg: '#d97706', tint: 'rgba(245,158,11,.14)', iconName: 'wrench',
+        bg: 'rgba(255,181,71,.14)', fg: '#ffb547', tint: 'rgba(255,181,71,.32)', iconName: 'wrench',
         label: '维修保养中', value: maintenance, unit: '台',
         foot: `进行中任务 <strong>${ongoingMaint}</strong> 项`,
       }),
       statCard({
-        bg: '#ffe6ec', fg: '#e11d48', tint: 'rgba(244,63,94,.12)', iconName: 'clock',
+        bg: 'rgba(255,93,93,.14)', fg: '#ff7b7b', tint: 'rgba(255,93,93,.32)', iconName: 'clock',
         label: '校准提醒', value: calSoonList.length, unit: '台',
         foot: calOverdue
           ? `<span class="t-down">${icon('alert', 13)}${calOverdue} 台已逾期</span> · 30 天内到期`

@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>2# 循环水泵 · 就地控制屏（离线演示）</title>
+<link rel="icon" href="data:,">
+<!--
+  演示页面 B：工厂循环水站 2# 循环水泵 就地控制屏（LCP / 现场触控 HMI）
+  依据 Skill：industrial-local-control-panel（工业设备就地控制屏）
+  说明：纯前端离线演示，未接入现场 PLC / DCS；所有操作仅改变本页面演示状态。
+-->
+<style>
+:root{
+  --bg:#070d14; --s1:#0d1822; --s2:#111d29; --s3:#152432;
+  --line:#223648; --line-2:#2c4358;
+  --accent:#36c2ff; --mint:#2de2a6;
+  --success:#35d07f; --warning:#ffb547; --danger:#ff5d5d; --offline:#708594;
+  --t1:#eef5fa; --t2:#a8bac8; --t3:#7f94a7;
+}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#03070c;color:var(--t1);
+  font-family:"Microsoft YaHei","PingFang SC","Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{display:flex;align-items:center;justify-content:center}
+button{font-family:inherit}
+.mono{font-family:"Bahnschrift","DIN Alternate",Consolas,monospace;font-variant-numeric:tabular-nums}
+
+#screen{
+  width:1920px;height:1080px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(1);transform-origin:center;
+  display:grid;grid-template-rows:78px minmax(0,1fr) 44px;overflow:hidden;
+  background:
+    radial-gradient(1100px 600px at 50% -10%, rgba(54,194,255,.085), transparent 62%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.015) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg,#0c151f 0%,#070d14 100%);
+}
+
+/* ---------- 顶部激光蚀刻铭牌 ---------- */
+.top-plate{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;column-gap:22px;padding:0 26px;
+  background:linear-gradient(180deg,#162331 0%,#0c141d 100%);border-bottom:1px solid #263a4d;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.45);position:relative;z-index:3}
+.tag-box{display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:6px;border:1px solid #3b5166;
+  background:linear-gradient(180deg,#0d1822,#081017);box-shadow:inset 0 1px 0 rgba(255,255,255,.05), inset 0 -1px 2px rgba(0,0,0,.6)}
+.tag-box span{font-size:11px;color:var(--t3);letter-spacing:2px}
+.tag-box b{font-size:21px;letter-spacing:1.5px;color:#9fe2ff;text-shadow:0 0 12px rgba(54,194,255,.35);font-family:"Bahnschrift",Consolas,monospace}
+.tp-title h1{margin:0;font-size:27px;font-weight:700;letter-spacing:4px;color:#e9f2f9;text-shadow:0 1px 0 rgba(0,0,0,.75);line-height:1.2}
+.tp-title p{margin:4px 0 0;font-size:12.5px;color:var(--t3);letter-spacing:1px}
+.plate-meta{text-align:right;font-size:12px;color:var(--t3);line-height:1.65;letter-spacing:.6px;white-space:nowrap}
+.demo-badge{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;letter-spacing:.6px;
+  color:#ffd187;background:rgba(255,181,71,.09);border:1px solid rgba(255,181,71,.45);white-space:nowrap}
+.demo-badge i{width:7px;height:7px;border-radius:50%;background:var(--warning);box-shadow:0 0 8px rgba(255,181,71,.9);animation:softBlink 1.8s ease-in-out infinite}
+@keyframes softBlink{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ---------- 主内容 ---------- */
+.main{min-height:0;display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,.78fr);gap:16px;padding:16px 22px 14px}
+.left-col{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) 92px;gap:14px}
+.right-col{min-height:0;display:grid;grid-template-rows:520px minmax(0,1fr);gap:14px}
+
+/* ---------- 左：运行透视屏 ---------- */
+.hmi-screen{position:relative;display:flex;flex-direction:column;min-height:0;padding:16px 22px 14px;border-radius:14px;border:1px solid #1e3a50;overflow:hidden;
+  background:
+    radial-gradient(900px 520px at 50% 38%, #0e2234 0%, #081522 55%, #050c15 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.035), inset 0 24px 60px rgba(0,0,0,.55), 0 20px 40px -22px rgba(0,0,0,.85)}
+.hmi-screen::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:14px;
+  background:repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px)}
+.cut-head{flex:none;display:flex;align-items:center;justify-content:space-between;position:relative;z-index:1}
+.cut-head b{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:600;letter-spacing:1.2px;color:#e6f1f9}
+.cut-head b::before{content:"";width:3px;height:16px;border-radius:2px;background:var(--accent);box-shadow:0 0 9px rgba(54,194,255,.8)}
+.cut-head span{font-size:12.5px;color:var(--t3);letter-spacing:.8px}
+.cutaway{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;z-index:1;padding:4px 0 0}
+.cutaway svg{width:100%;height:100%;max-height:100%;display:block}
+.cap-row{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;position:relative;z-index:1;margin-top:6px}
+.cap{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:9px;border:1px solid #1d3448;background:rgba(6,14,22,.72);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.03);min-width:0}
+.cap .cap-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px rgba(54,194,255,.85)}
+.cap label{display:block;font-size:12px;color:var(--t3);letter-spacing:.8px;white-space:nowrap}
+.cap .cap-val{display:flex;align-items:baseline;gap:4px;line-height:1.15;margin-top:1px}
+.cap b{font-family:"Bahnschrift",Consolas,monospace;font-size:24px;font-weight:700;color:#7fdcff;text-shadow:0 0 10px rgba(54,194,255,.35);font-variant-numeric:tabular-nums}
+.cap i{font-style:normal;font-size:12.5px;color:var(--t2)}
+.cap.warn{border-color:rgba(255,181,71,.45);background:rgba(255,181,71,.07)}
+.cap.warn .cap-dot{background:var(--warning);box-shadow:0 0 9px rgba(255,181,71,.9)}
+.cap.warn b{color:#ffcf7d;text-shadow:0 0 10px rgba(255,181,71,.45)}
+
+/* SVG 剖面样式 */
+.cutaway text{font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+.cutaway .ann{font-size:14px;fill:#a8bac8;letter-spacing:.4px}
+.cutaway .rail-label{font-size:13.5px;fill:#8fa4b5;letter-spacing:.3px}
+.cutaway .plate-txt{font-size:11.5px;fill:#8fa4b5;letter-spacing:.6px;font-family:"Bahnschrift",Consolas,monospace}
+.cutaway .hot{fill:#36c2ff;filter:drop-shadow(0 0 5px rgba(54,194,255,.9))}
+.cutaway .hot-lab{font-size:11.5px;fill:#8fb3c9;letter-spacing:.6px;font-family:"Bahnschrift",Consolas,monospace}
+.fp{fill:#9feaff;filter:drop-shadow(0 0 4px rgba(84,217,255,.95))}
+.fp.s{animation:suctionFlow 1.9s linear infinite}
+.fp.d{animation:dischargeFlow 1.25s linear infinite}
+@keyframes suctionFlow{from{transform:translateX(0);opacity:0}12%{opacity:.95}88%{opacity:.95}to{transform:translateX(-262px);opacity:0}}
+@keyframes dischargeFlow{from{transform:translateY(0);opacity:0}15%{opacity:.95}85%{opacity:.95}to{transform:translateY(-94px);opacity:0}}
+.impeller{animation:spin var(--spin,1.5s) linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.water{transition:opacity .35s ease}
+#screen:not([data-state="running"]) .flow-parts{display:none}
+#screen:not([data-state="running"]) .impeller{animation-play-state:paused}
+#screen:not([data-state="running"]) .water{opacity:.28}
+#screen[data-fault="bearing"] #ptDE{fill:#ff5d5d;filter:drop-shadow(0 0 7px rgba(255,93,93,.95));animation:hotBlink 1s ease-in-out infinite}
+@keyframes hotBlink{0%,100%{opacity:1}50%{opacity:.35}}
+.drawgrid{stroke:rgba(80,130,165,.16);stroke-width:1}
+
+/* ---------- 左：运行状态横条 ---------- */
+.status-strip{display:grid;grid-template-columns:1.12fr 1.12fr 1fr;gap:12px;min-height:0}
+.status-cell{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 18px;border-radius:10px;min-width:0;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#111d29,#0a131c);border:1px solid #233648;box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 10px 20px -14px rgba(0,0,0,.7)}
+.status-cell .sc-label{font-size:12px;color:var(--t3);letter-spacing:1.6px}
+.status-cell strong{font-size:20px;font-weight:700;letter-spacing:1px;line-height:1.3;white-space:nowrap}
+.status-cell .sc-sub{font-size:12.5px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-cell strong.ok,.cap b.ok{color:var(--success)}
+.status-cell strong.standby{color:var(--warning)}
+.status-cell strong.danger{color:var(--danger)}
+.status-cell strong.info{color:#7fdcff}
+.tower-cell{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding-right:14px}
+.tower-cell > div{min-width:0}
+.tower{flex:none;width:26px;height:66px}
+.tower .lamp.r{fill:#3a1616}
+.tower .lamp.y{fill:#3a2e12}
+.tower .lamp.g{fill:#12321f}
+.tower[data-lamp="green"] .lamp.g{fill:#35e08a;filter:drop-shadow(0 0 6px rgba(53,224,138,.95))}
+.tower[data-lamp="yellow"] .lamp.y{fill:#ffc24a;filter:drop-shadow(0 0 6px rgba(255,194,74,.95))}
+.tower[data-lamp="red"] .lamp.r{fill:#ff5d5d;filter:drop-shadow(0 0 6px rgba(255,93,93,.95));animation:softBlink 1.2s ease-in-out infinite}
+
+/* ---------- 右：物理控制箱 ---------- */
+.control-box{position:relative;display:flex;flex-direction:column;min-height:0;padding:16px 22px 16px;border-radius:14px;border:1px solid #2c3f52;overflow:hidden;
+  background:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg,#1b2836 0%,#111b26 55%,#0b131c 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.09), inset 0 -1px 0 rgba(0,0,0,.6), 0 22px 40px -22px rgba(0,0,0,.85)}
+.screw{position:absolute;width:15px;height:15px;border-radius:50%;z-index:2;
+  background:radial-gradient(circle at 35% 30%, #74889b, #2a3846 55%, #0d141c 100%);
+  box-shadow:inset 0 1px 1px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.09)}
+.screw::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:2px;border-radius:1px;background:#0a1118;transform:translate(-50%,-50%) rotate(36deg);box-shadow:0 0 0 1px rgba(255,255,255,.05)}
+.screw.tl{left:9px;top:9px}.screw.tr{right:9px;top:9px}.screw.bl{left:9px;bottom:9px}.screw.br{right:9px;bottom:9px}
+.cb-head{flex:none;display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;padding:0 4px}
+.cb-head b{font-size:16.5px;letter-spacing:1.6px;color:#dce8f2;text-shadow:0 1px 0 rgba(0,0,0,.7)}
+.cb-head span{font-size:12px;color:var(--t3);letter-spacing:1.2px}
+.cb-main{flex:none;display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;align-items:center;padding:0 2px}
+
+/* 三位万能转换开关 */
+.selector{display:flex;flex-direction:column;align-items:center;min-width:0}
+.dial{position:relative;width:124px;height:124px;border-radius:50%;
+  background:radial-gradient(circle at 38% 30%, #334555 0%, #17222e 55%, #0a1118 100%);
+  border:2px solid #41576c;box-shadow:inset 0 2px 5px rgba(255,255,255,.08), inset 0 -6px 12px rgba(0,0,0,.65), 0 8px 16px -6px rgba(0,0,0,.8)}
+.dial .tm{position:absolute;left:50%;top:50%;width:3px;height:10px;margin-left:-1.5px;margin-top:-60px;border-radius:2px;background:#7088a0;transform-origin:50% 60px;opacity:.75}
+.dial .tm.active{background:var(--accent);box-shadow:0 0 8px rgba(54,194,255,.95);opacity:1}
+.knob{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;cursor:pointer;
+  background:radial-gradient(circle at 35% 28%, #5c7084 0%, #202d3b 52%, #0a1017 100%);
+  border:1px solid #62798f;
+  box-shadow:0 7px 14px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.25), inset 0 -3px 6px rgba(0,0,0,.6);
+  transition:transform .18s cubic-bezier(.34,1.4,.64,1);padding:0}
+.knob::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;
+  background:repeating-conic-gradient(rgba(0,0,0,.28) 0deg 6deg, transparent 6deg 18deg);opacity:.5;pointer-events:none}
+.knob .pointer{position:absolute;left:50%;top:6px;width:6px;height:30px;margin-left:-3px;border-radius:3px;
+  background:linear-gradient(180deg,#ffffff 0%,#c9d8e6 45%,#7f95a9 100%);box-shadow:0 0 8px rgba(200,230,255,.45)}
+.knob:focus-visible{outline:2px solid #7fd0ff;outline-offset:4px}
+.mode-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:12px;width:100%}
+.mode-btn{padding:8px 2px;border-radius:6px;border:1px solid #2b3f52;background:#0a131c;color:#95aabd;font-size:13px;font-weight:600;letter-spacing:.3px;cursor:pointer;
+  transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease;white-space:nowrap}
+.mode-btn:hover{color:#dbeaf6;border-color:#3f5a72}
+.mode-btn.active{color:#e6f7ff;border-color:rgba(54,194,255,.65);background:rgba(54,194,255,.13);box-shadow:0 0 14px rgba(54,194,255,.18) inset, 0 0 10px rgba(54,194,255,.14)}
+.mode-btn:focus-visible,.tbtn:focus-visible,.demo-btn:focus-visible,.pb:focus-visible,.estop:focus-visible{outline:2px solid #7fd0ff;outline-offset:2px}
+
+/* 控制权说明 */
+.authority{--au:var(--accent);position:relative;padding:12px 16px 12px 20px;border-radius:10px;min-height:112px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;min-width:0;
+  background:linear-gradient(180deg,#0d1a26,#08111a);border:1px solid #223648;box-shadow:inset 0 2px 8px rgba(0,0,0,.55)}
+.authority::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--au);box-shadow:0 0 14px var(--au)}
+.authority.remote{--au:var(--warning)}
+.authority.off{--au:#9fb0c2}
+.authority .au-lab{font-size:12px;color:var(--t3);letter-spacing:1.6px;margin-bottom:5px}
+.authority strong{font-size:21px;font-weight:700;letter-spacing:1px;line-height:1.3;color:var(--au);white-space:nowrap}
+.authority p{margin:6px 0 0;font-size:12.5px;line-height:1.6;color:var(--t2)}
+
+/* 立体带灯按钮 + 急停 */
+.cb-buttons{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:start;margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.07)}
+.btn-unit{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.btn-unit b{font-size:15px;font-weight:600;letter-spacing:.6px;color:#dce8f2;white-space:nowrap}
+.pb-sub{font-size:12px;color:var(--t3);height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pb{background:none;border:0;padding:0;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.pb-bezel{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(from 210deg,#516477 0deg,#1b2632 90deg,#5f7488 180deg,#141d26 270deg,#516477 360deg);
+  box-shadow:0 7px 13px rgba(0,0,0,.72), inset 0 1px 1px rgba(255,255,255,.28), inset 0 -2px 4px rgba(0,0,0,.7)}
+.pb-lens{width:66px;height:66px;border-radius:50%;display:grid;place-items:center;color:rgba(255,255,255,.92);
+  background:radial-gradient(circle at 34% 26%, rgba(255,255,255,.34), transparent 46%), radial-gradient(circle at 50% 62%, var(--c1), var(--c2) 82%);
+  box-shadow:inset 0 3px 6px rgba(255,255,255,.22), inset 0 -5px 10px rgba(0,0,0,.55), 0 1px 2px rgba(0,0,0,.6);
+  transition:filter .15s ease, box-shadow .15s ease, background .2s ease}
+.pb-lens svg{width:28px;height:28px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.pb.green{--c1:#1f8a53;--c2:#0b3b23}
+.pb.red{--c1:#a83232;--c2:#481111}
+.pb.blue{--c1:#1b5b88;--c2:#092a42}
+.pb:not(:disabled):hover .pb-lens{filter:brightness(1.14)}
+.pb:not(:disabled):active .pb-lens{box-shadow:inset 0 5px 10px rgba(0,0,0,.6), inset 0 -2px 4px rgba(0,0,0,.4)}
+.pb.green.lit .pb-lens{background:radial-gradient(circle at 34% 26%, rgba(255,255,255,.55), transparent 46%), radial-gradient(circle at 50% 58%, #37e892, #119455 80%);
+  box-shadow:0 0 24px rgba(46,224,134,.55), inset 0 2px 4px rgba(255,255,255,.4), inset 0 -4px 8px rgba(0,0,0,.32)}
+.pb.red.lit .pb-lens{background:radial-gradient(circle at 34% 26%, rgba(255,255,255,.5), transparent 46%), radial-gradient(circle at 50% 58%, #ff7474, #a32727 80%);
+  box-shadow:0 0 24px rgba(255,93,93,.5), inset 0 2px 4px rgba(255,255,255,.36), inset 0 -4px 8px rgba(0,0,0,.32)}
+.pb.blue.breath .pb-lens{background:radial-gradient(circle at 34% 26%, rgba(255,255,255,.5), transparent 46%), radial-gradient(circle at 50% 58%, #48a9ee, #135a8c 80%);animation:blueBreath 1.6s ease-in-out infinite}
+@keyframes blueBreath{0%,100%{box-shadow:0 0 6px rgba(54,194,255,.2), inset 0 2px 4px rgba(255,255,255,.3)}50%{box-shadow:0 0 26px rgba(54,194,255,.75), inset 0 2px 4px rgba(255,255,255,.4)}}
+.pb:disabled{cursor:not-allowed}
+.pb:disabled .pb-lens{filter:saturate(.22) brightness(.5);box-shadow:inset 0 3px 7px rgba(0,0,0,.55)}
+.pb.green.lit:disabled .pb-lens{filter:none}
+.pb:disabled ~ b,.pb:disabled ~ .pb-sub{color:#5f7284}
+.estop-unit{margin-left:6px;padding-left:16px;border-left:1px solid rgba(255,255,255,.08)}
+.estop{background:none;border:0;padding:0;cursor:pointer;display:grid;place-items:center;border-radius:50%}
+.estop-base{width:98px;height:98px;border-radius:50%;display:grid;place-items:center;position:relative;
+  background:radial-gradient(circle at 36% 28%, #ffd85c 0%, #e6a100 55%, #8a5d00 100%);
+  box-shadow:0 8px 14px rgba(0,0,0,.72), inset 0 2px 2px rgba(255,255,255,.42), inset 0 -3px 6px rgba(0,0,0,.5)}
+.estop-base::before{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px dashed rgba(230,161,0,.55);pointer-events:none}
+.estop-cap{width:70px;height:70px;border-radius:50%;display:grid;place-items:center;position:relative;
+  background:radial-gradient(circle at 34% 26%, #ff9a90 0%, #d32f2f 46%, #7c1414 100%);
+  box-shadow:inset 0 4px 8px rgba(255,255,255,.3), inset 0 -8px 12px rgba(0,0,0,.5), 0 9px 11px rgba(0,0,0,.55);
+  transform:translateY(-4px);transition:transform .12s ease, box-shadow .12s ease, background .15s ease;color:#fff}
+.estop-cap span{font-size:15px;font-weight:700;letter-spacing:2px;text-shadow:0 1px 2px rgba(0,0,0,.65);font-family:"Microsoft YaHei",sans-serif}
+.estop:hover .estop-cap{filter:brightness(1.07)}
+.estop[aria-pressed="true"] .estop-cap{transform:translateY(3px);
+  background:radial-gradient(circle at 40% 30%, #c62828 0%, #7c1414 62%, #4a0b0b 100%);
+  box-shadow:inset 0 6px 12px rgba(0,0,0,.62), 0 2px 3px rgba(0,0,0,.5)}
+
+.hint-bar{display:flex;align-items:center;gap:10px;margin-top:auto;padding:10px 14px;min-height:42px;border-radius:8px;font-size:13.5px;line-height:1.5;
+  border:1px solid rgba(53,208,127,.35);background:rgba(53,208,127,.07);color:#b7ecd0}
+.hint-bar i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 8px rgba(53,208,127,.85)}
+.hint-bar.warn{border-color:rgba(255,181,71,.42);background:rgba(255,181,71,.075);color:#ffe1b3}
+.hint-bar.warn i{background:var(--warning);box-shadow:0 0 8px rgba(255,181,71,.85)}
+.hint-bar.danger{border-color:rgba(255,93,93,.46);background:rgba(255,93,93,.085);color:#ffcaca}
+.hint-bar.danger i{background:var(--danger);box-shadow:0 0 9px rgba(255,93,93,.9);animation:softBlink 1.2s ease-in-out infinite}
+
+/* ---------- 右：变频器与电气数显 ---------- */
+.vfd-panel{position:relative;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px 12px;border-radius:14px;border:1px solid #223648;overflow:hidden;
+  background:linear-gradient(180deg,#0d1822,#081018);box-shadow:inset 0 1px 0 rgba(255,255,255,.05), inset 0 14px 30px rgba(0,0,0,.45)}
+.vfd-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vfd-head b{font-size:15.5px;font-weight:600;letter-spacing:1.4px;color:#cfe0ec}
+.vfd-head span{font-size:12px;color:var(--t3);letter-spacing:.6px;white-space:nowrap}
+.lcd-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lcd{position:relative;padding:9px 14px 8px;border-radius:8px;border:1px solid #1f3d54;min-width:0;
+  background:radial-gradient(120% 140% at 50% 0%, #0c2233 0%, #07121c 70%);
+  box-shadow:inset 0 2px 10px rgba(0,0,0,.7), inset 0 0 0 1px rgba(54,194,255,.05)}
+.lcd .lab{display:block;font-size:12.5px;color:#8fa4b5;letter-spacing:1.4px}
+.lcd .digits-row{display:flex;align-items:baseline;gap:6px;margin-top:1px}
+.lcd .digits{font-family:"Consolas","Bahnschrift",monospace;font-size:46px;font-weight:700;line-height:1.08;letter-spacing:1px;font-variant-numeric:tabular-nums;color:#36c2ff;text-shadow:0 0 14px rgba(54,194,255,.55)}
+.lcd .unit{font-size:16px;font-weight:600;color:#8fd6f2}
+.lcd .note{display:block;font-size:12px;color:var(--t3);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lcd .note.pend{color:var(--warning)}
+.lcd.pv .digits{color:#2de2a6;text-shadow:0 0 14px rgba(45,226,166,.5)}
+.lcd.pv .unit{color:#8fe8cb}
+.trim-row{display:flex;align-items:center;gap:7px}
+.trim-lab{font-size:12px;color:var(--t3);letter-spacing:.6px;margin-right:2px;white-space:nowrap}
+.tbtn{height:32px;min-width:48px;padding:0 8px;border-radius:6px;border:1px solid #2a4054;background:#0c1722;color:#cfe0ec;
+  font-family:"Bahnschrift",Consolas,monospace;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;
+  transition:border-color .15s ease,background .15s ease,color .15s ease,box-shadow .15s ease}
+.tbtn:hover:not(:disabled){border-color:#3f6684;background:#102133}
+.tbtn:active:not(:disabled){background:#0a141d}
+.tbtn:disabled{opacity:.38;cursor:not-allowed}
+.tbtn.apply{margin-left:auto;min-width:92px;font-family:"Microsoft YaHei",sans-serif;font-size:13px;letter-spacing:.5px;
+  background:rgba(54,194,255,.1);border-color:rgba(54,194,255,.42);color:#aee8ff}
+.tbtn.apply.pending:not(:disabled){background:rgba(54,194,255,.26);border-color:var(--accent);color:#fff;box-shadow:0 0 14px rgba(54,194,255,.35);animation:applyPulse 1.4s ease-in-out infinite}
+@keyframes applyPulse{0%,100%{box-shadow:0 0 6px rgba(54,194,255,.22)}50%{box-shadow:0 0 16px rgba(54,194,255,.55)}}
+.tele-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tele{padding:7px 10px 8px;border-radius:8px;border:1px solid #1d3245;background:rgba(6,14,22,.75);min-width:0}
+.tele label{display:block;font-size:11.5px;color:var(--t3);letter-spacing:.6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tele .tele-val{display:flex;align-items:baseline;gap:4px;margin-top:2px;font-family:"Bahnschrift",Consolas,monospace;font-size:21px;font-weight:700;color:#e3f3fd;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25}
+.tele .tele-val i{font-style:normal;font-size:11px;font-weight:500;color:var(--t3)}
+.tele.small .tele-val{font-size:16px;letter-spacing:.2px}
+.tele .tele-val.warn{color:#ffcf7d;text-shadow:0 0 10px rgba(255,181,71,.35)}
+.demo-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
+.demo-btn{padding:7px 12px;border-radius:6px;border:1px dashed rgba(255,181,71,.5);background:rgba(255,181,71,.06);color:#ffd79a;
+  font-size:12.5px;cursor:pointer;letter-spacing:.3px;white-space:nowrap;transition:background .15s ease,border-color .15s ease}
+.demo-btn:hover:not(:disabled){background:rgba(255,181,71,.14);border-color:rgba(255,181,71,.8)}
+.demo-btn:disabled{opacity:.35;cursor:not-allowed}
+.demo-note{font-size:11.5px;color:var(--t3);letter-spacing:.4px;text-align:right;line-height:1.5}
+
+/* ---------- 底部安全告示条 ---------- */
+.safety-bar{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 26px;background:#060c13;border-top:1px solid #1f3244;
+  font-size:12.5px;color:#8fa4b5;letter-spacing:.5px;white-space:nowrap;overflow:hidden}
+.safety-bar em{font-style:normal;color:var(--t3)}
+
+@media (prefers-reduced-motion: reduce){
+  .fp,.impeller,.demo-badge i,.pb.blue.breath .pb-lens,.tbtn.apply.pending:not(:disabled),.tower[data-lamp="red"] .lamp.r,.hint-bar.danger i,#screen[data-fault="bearing"] #ptDE{animation:none !important}
+  #screen:not([data-state="running"]) .flow-parts{display:none}
+}
+</style>
+</head>
+<body>
+<div id="screen" data-state="running" data-fault="">
+
+  <!-- 顶部铭牌 -->
+  <header class="top-plate">
+    <div class="tag-box"><span>位号</span><b>P-102</b></div>
+    <div class="tp-title">
+      <h1>2# 循环水泵 · 就地控制屏</h1>
+      <p>循环冷却水泵站 · 电机 110 kW · 额定流量 480 m³/h · 额定转速 1480 r/min</p>
+    </div>
+    <div class="plate-meta">防爆等级 Ex d IIB T4 Gb · 防护等级 IP65<br>控制箱编号 LCP-CW-02 · 柜内温度 31 ℃</div>
+    <div class="demo-badge"><i></i>离线演示 · 未接现场 I/O</div>
+  </header>
+
+  <main class="main">
+
+    <!-- 左列：设备剖面 + 运行状态 -->
+    <section class="left-col">
+      <article class="hmi-screen">
+        <div class="cut-head">
+          <b>机组运行透视</b>
+          <span>P-102 · 单级单吸离心泵 · 闭式叶轮 · 弹性联轴器</span>
+        </div>
+
+        <div class="cutaway">
+          <svg viewBox="0 0 1060 540" preserveAspectRatio="xMidYMid meet" role="img"
+               aria-label="2# 循环水泵机组剖面：左侧为驱动电机与联轴器防护罩，中部为轴承座与离心泵蜗壳叶轮，右侧为吸入管，上方为排出管；运行状态下水流从吸入管进入叶轮并从排出管流出">
+            <defs>
+              <linearGradient id="steelBody" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#33495d"/><stop offset=".45" stop-color="#1c2c3b"/><stop offset="1" stop-color="#0e1823"/>
+              </linearGradient>
+              <linearGradient id="steelDark" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#253748"/><stop offset="1" stop-color="#0b141d"/>
+              </linearGradient>
+              <linearGradient id="skidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#203244"/><stop offset="1" stop-color="#0a121b"/>
+              </linearGradient>
+              <linearGradient id="shaftGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#8ea6ba"/><stop offset=".5" stop-color="#42576b"/><stop offset="1" stop-color="#1a2735"/>
+              </linearGradient>
+              <linearGradient id="pipeMetal" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#3c5569"/><stop offset=".35" stop-color="#1c2e3f"/><stop offset="1" stop-color="#0c1621"/>
+              </linearGradient>
+              <linearGradient id="waterH" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stop-color="#1a6f96" stop-opacity=".3"/><stop offset=".5" stop-color="#2aa7d8" stop-opacity=".55"/><stop offset="1" stop-color="#1a6f96" stop-opacity=".3"/>
+              </linearGradient>
+              <linearGradient id="waterV" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#2aa7d8" stop-opacity=".55"/><stop offset="1" stop-color="#1a6f96" stop-opacity=".3"/>
+              </linearGradient>
+              <radialGradient id="chamberGrad" cx=".5" cy=".45" r=".62">
+                <stop offset="0" stop-color="#123a52"/><stop offset=".55" stop-color="#0a2233"/><stop offset="1" stop-color="#05101a"/>
+              </radialGradient>
+              <radialGradient id="hubGrad" cx=".4" cy=".35" r=".8">
+                <stop offset="0" stop-color="#7b99b0"/><stop offset="1" stop-color="#1b2c3c"/>
+              </radialGradient>
+              <pattern id="fins" width="12" height="18" patternUnits="userSpaceOnUse">
+                <rect y="12" width="12" height="5" fill="#08111a" opacity=".55"/>
+                <rect y="10" width="12" height="1.5" fill="#8fa8bd" opacity=".22"/>
+              </pattern>
+              <pattern id="guardPat" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="12" height="12" fill="#a17b1c"/><rect width="6" height="12" fill="#10161c"/>
+              </pattern>
+              <pattern id="drawgrid" width="40" height="40" patternUnits="userSpaceOnUse">
+                <path d="M40 0H0V40" fill="none" class="drawgrid"/>
+              </pattern>
+            </defs>
+
+            <!-- 工程底图网格 -->
+            <rect x="0" y="0" width="1060" height="540" fill="url(#drawgrid)" opacity=".55"/>
+
+            <!-- 吸入管（右侧 → 泵） -->
+            <rect x="728" y="244" width="322" height="72" rx="4" fill="url(#pipeMetal)" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="736" y="254" width="306" height="52" fill="url(#waterH)"/>
+            <rect x="1012" y="232" width="20" height="96" rx="3" fill="url(#steelBody)" stroke="#3e586d" stroke-width="1.5"/>
+            <circle cx="1022" cy="243" r="2.6" fill="#0b141d"/><circle cx="1022" cy="317" r="2.6" fill="#0b141d"/>
+            <g class="flow-parts">
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:0s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-.27s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-.54s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-.81s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-1.08s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-1.35s"/>
+              <circle class="fp s" cx="1004" cy="280" r="3" style="animation-delay:-1.62s"/>
+            </g>
+            <text class="ann" x="1040" y="226" text-anchor="end">吸入管 · 来自冷却塔</text>
+
+            <!-- 排出管（泵 → 上方） -->
+            <rect x="568" y="56" width="66" height="112" fill="url(#pipeMetal)" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="578" y="62" width="46" height="104" fill="url(#waterV)"/>
+            <rect x="558" y="70" width="86" height="15" rx="3" fill="url(#steelBody)" stroke="#3e586d" stroke-width="1.5"/>
+            <circle cx="567" cy="77.5" r="2.2" fill="#0b141d"/><circle cx="635" cy="77.5" r="2.2" fill="#0b141d"/>
+            <g class="flow-parts">
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:0s"/>
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:-.2s"/>
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:-.4s"/>
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:-.6s"/>
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:-.8s"/>
+              <circle class="fp d" cx="601" cy="162" r="3" style="animation-delay:-1s"/>
+            </g>
+            <text class="ann" x="656" y="98">排出管 · 至冷却塔</text>
+
+            <!-- 底座撬块 -->
+            <rect x="52" y="410" width="712" height="30" rx="6" fill="url(#skidGrad)" stroke="#3a5064" stroke-width="1.5"/>
+            <path d="M74 418l8 14M94 418l8 14M114 418l8 14M664 418l8 14M684 418l8 14M704 418l8 14" stroke="#0a121a" stroke-width="2.5" opacity=".7"/>
+            <circle cx="64" cy="425" r="4.2" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+            <circle cx="752" cy="425" r="4.2" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+
+            <!-- 驱动电机 -->
+            <path d="M62 220 Q62 198 84 198 H108 V362 H84 Q62 362 62 340 Z" fill="url(#steelDark)" stroke="#3e586d" stroke-width="1.5"/>
+            <path d="M74 238v92M86 228v112M98 234v100" stroke="#3e586d" stroke-width="1.4" opacity=".55" fill="none"/>
+            <rect x="104" y="198" width="226" height="164" rx="12" fill="url(#steelBody)" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="112" y="205" width="210" height="150" rx="8" fill="url(#fins)"/>
+            <rect x="176" y="152" width="78" height="48" rx="5" fill="url(#steelDark)" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="186" y="162" width="58" height="28" rx="2" fill="#0a121a" stroke="#2a3c4c" stroke-width="1"/>
+            <circle cx="196" cy="176" r="2.4" fill="#2f4659"/><circle cx="224" cy="176" r="2.4" fill="#2f4659"/>
+            <rect x="206" y="296" width="90" height="30" rx="3" fill="#0a131b" stroke="#33495b" stroke-width="1"/>
+            <text class="plate-txt" x="251" y="315" text-anchor="middle">M · 110 kW</text>
+            <rect x="126" y="360" width="54" height="44" rx="2" fill="#162431" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="258" y="360" width="54" height="44" rx="2" fill="#162431" stroke="#3e586d" stroke-width="1.5"/>
+            <circle cx="140" cy="400" r="4" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+            <circle cx="166" cy="400" r="4" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+            <circle cx="272" cy="400" r="4" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+            <circle cx="298" cy="400" r="4" fill="#2b3d4e" stroke="#5d768c" stroke-width="1.2"/>
+
+            <!-- 主轴 -->
+            <rect x="330" y="271" width="150" height="18" fill="url(#shaftGrad)" stroke="#2c3f52" stroke-width="1"/>
+
+            <!-- 联轴器防护罩 -->
+            <rect x="348" y="246" width="46" height="68" rx="4" fill="url(#guardPat)" stroke="#6f5a1d" stroke-width="1.5"/>
+            <rect x="352" y="250" width="38" height="4" rx="2" fill="rgba(255,255,255,.18)"/>
+
+            <!-- 轴承座 + 支座 -->
+            <rect x="396" y="236" width="86" height="88" rx="8" fill="url(#steelBody)" stroke="#3e586d" stroke-width="1.5"/>
+            <path d="M420 244v72M438 244v72M456 244v72" stroke="#0a131c" stroke-width="3" opacity=".55"/>
+            <path d="M423 244v72M441 244v72M459 244v72" stroke="#8fa8bd" stroke-width="1" opacity=".2"/>
+            <circle cx="406" cy="246" r="3.4" fill="#2b3d4e" stroke="#6a849a" stroke-width="1.1"/>
+            <circle cx="472" cy="246" r="3.4" fill="#2b3d4e" stroke="#6a849a" stroke-width="1.1"/>
+            <circle cx="406" cy="314" r="3.4" fill="#2b3d4e" stroke="#6a849a" stroke-width="1.1"/>
+            <circle cx="472" cy="314" r="3.4" fill="#2b3d4e" stroke="#6a849a" stroke-width="1.1"/>
+            <rect x="424" y="324" width="30" height="76" fill="#162431" stroke="#3e586d" stroke-width="1.5"/>
+            <rect x="410" y="398" width="58" height="13" rx="2" fill="#1b2c3b" stroke="#3e586d" stroke-width="1.5"/>
+            <circle id="ptDE" class="hot" cx="410" cy="298" r="4"/>
+            <circle id="ptNDE" class="hot" cx="468" cy="298" r="4"/>
+            <text class="hot-lab" x="410" y="345" text-anchor="middle">DE</text>
+            <text class="hot-lab" x="468" y="345" text-anchor="middle">NDE</text>
+
+            <!-- 离心泵蜗壳 -->
+            <circle cx="600" cy="280" r="128" fill="url(#steelBody)" stroke="#466178" stroke-width="2"/>
+            <g fill="#0b141d" stroke="#5b768c" stroke-width="1.2">
+              <circle cx="716" cy="280" r="4"/><circle cx="700.5" cy="338" r="4"/><circle cx="658" cy="380.5" r="4"/>
+              <circle cx="600" cy="396" r="4"/><circle cx="542" cy="380.5" r="4"/><circle cx="499.5" cy="338" r="4"/>
+              <circle cx="484" cy="280" r="4"/><circle cx="499.5" cy="222" r="4"/><circle cx="542" cy="179.5" r="4"/>
+              <circle cx="600" cy="164" r="4"/><circle cx="658" cy="179.5" r="4"/><circle cx="700.5" cy="222" r="4"/>
+            </g>
+            <circle cx="600" cy="280" r="104" fill="url(#chamberGrad)" stroke="#1b3b52" stroke-width="2"/>
+            <path d="M600 280m0 -94a94 94 0 1 1 -90 70" fill="none" stroke="rgba(90,170,210,.16)" stroke-width="12"/>
+            <circle class="water" cx="600" cy="280" r="102" fill="rgba(42,167,216,.13)"/>
+
+            <!-- 叶轮（运行时旋转，停机锁定） -->
+            <g transform="translate(600,280)">
+              <g class="impeller" id="impeller">
+                <g fill="#2e5d78" fill-opacity=".85" stroke="#79b6d4" stroke-width="1.2">
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z"/>
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z" transform="rotate(60)"/>
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z" transform="rotate(120)"/>
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z" transform="rotate(180)"/>
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z" transform="rotate(240)"/>
+                  <path d="M0 -20 C 24 -30 46 -52 32 -86 C 56 -62 48 -24 10 -12 Z" transform="rotate(300)"/>
+                </g>
+                <circle r="24" fill="url(#hubGrad)" stroke="#7a97ad" stroke-width="1.5"/>
+                <circle r="7" fill="#0b141d" stroke="#6e8ca3" stroke-width="1.2"/>
+              </g>
+            </g>
+
+            <!-- 图例导轨 -->
+            <line x1="64" y1="462" x2="1000" y2="462" stroke="rgba(70,100,125,.45)" stroke-width="1"/>
+            <g fill="#36c2ff">
+              <circle cx="186" cy="462" r="3"/><circle cx="334" cy="462" r="3"/><circle cx="452" cy="462" r="3"/><circle cx="610" cy="462" r="3"/><circle cx="890" cy="462" r="3"/>
+            </g>
+            <g class="rail-label" text-anchor="middle">
+              <text x="186" y="488">驱动电机 · 110 kW</text>
+              <text x="334" y="488">联轴器防护罩</text>
+              <text x="452" y="488">轴承座 DE·NDE</text>
+              <text x="610" y="488">蜗壳与闭式叶轮</text>
+              <text x="890" y="488">吸入管</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="cap-row">
+          <div class="cap"><span class="cap-dot"></span><div><label>驱动端轴承温度 DE</label><div class="cap-val"><b id="capDE">62.4</b><i>℃</i></div></div></div>
+          <div class="cap"><span class="cap-dot"></span><div><label>非驱动端轴承温度 NDE</label><div class="cap-val"><b id="capNDE">58.1</b><i>℃</i></div></div></div>
+          <div class="cap"><span class="cap-dot"></span><div><label>轴承振动烈度</label><div class="cap-val"><b id="capVIB">2.1</b><i>mm/s</i></div></div></div>
+        </div>
+      </article>
+
+      <!-- 机组核心运行状态 -->
+      <div class="status-strip">
+        <div class="status-cell">
+          <span class="sc-label">运行状态</span>
+          <strong id="stateText" class="ok">运行指示</strong>
+          <span class="sc-sub" id="stateSub">电机运行 · 反馈频率 35.0 Hz</span>
+        </div>
+        <div class="status-cell">
+          <span class="sc-label">控制权属</span>
+          <strong id="stripAuthVal" class="info">就地控制</strong>
+          <span class="sc-sub" id="stripAuthSub">现场就地箱接管</span>
+        </div>
+        <div class="status-cell tower-cell">
+          <div>
+            <span class="sc-label">声光塔灯</span>
+            <strong id="towerText" class="ok">绿灯常亮</strong>
+            <span class="sc-sub" id="towerSub">机组运行正常</span>
+          </div>
+          <svg class="tower" id="tower" data-lamp="green" viewBox="0 0 30 86" role="img" aria-label="三色声光报警塔灯：绿灯亮表示运行，黄灯亮表示停机备妥，红灯亮表示故障锁存">
+            <rect x="6" y="2" width="18" height="74" rx="6" fill="#0b141d" stroke="#2f4357" stroke-width="1.5"/>
+            <rect x="10" y="76" width="10" height="8" rx="2" fill="#1b2a39" stroke="#2f4357"/>
+            <circle class="lamp r" cx="15" cy="15" r="6.2"/>
+            <circle class="lamp y" cx="15" cy="39" r="6.2"/>
+            <circle class="lamp g" cx="15" cy="63" r="6.2"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右列：物理控制区 + 变频器数显 -->
+    <section class="right-col">
+
+      <article class="control-box">
+        <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+        <div class="cb-head">
+          <b>就地操作箱 · 物理控制区</b>
+          <span>防护等级 IP65 · 防误触保护环</span>
+        </div>
+
+        <div class="cb-main">
+          <!-- 三位万能转换开关 -->
+          <div class="selector">
+            <div class="dial">
+              <span class="tm" data-rot="-42" style="transform:rotate(-42deg)"></span>
+              <span class="tm" data-rot="0" style="transform:rotate(0deg)"></span>
+              <span class="tm" data-rot="42" style="transform:rotate(42deg)"></span>
+              <button type="button" class="knob" id="modeKnob" aria-label="三位万能转换开关，当前档位：就地控制，点击切换档位">
+                <i class="pointer"></i>
+              </button>
+            </div>
+            <div class="mode-labels" role="radiogroup" aria-label="控制权限模式">
+              <button type="button" class="mode-btn active" data-mode="local" role="radio" aria-checked="true">就地控制</button>
+              <button type="button" class="mode-btn" data-mode="off" role="radio" aria-checked="false">停止检修</button>
+              <button type="button" class="mode-btn" data-mode="remote" role="radio" aria-checked="false">远方受控</button>
+            </div>
+          </div>
+
+          <!-- 控制权说明 -->
+          <div class="authority local" id="authBox">
+            <span class="au-lab">当前控制权</span>
+            <strong id="authTitle">就地控制权有效</strong>
+            <p id="authSub">中控与远程指令已电气闭锁，允许本屏就地启停与频率设定。</p>
+          </div>
+        </div>
+
+        <!-- 立体带灯按钮 -->
+        <div class="cb-buttons">
+          <div class="btn-unit">
+            <button type="button" class="pb green lit" id="btnStart" aria-label="就地启动">
+              <span class="pb-bezel"><span class="pb-lens">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+              </span></span>
+            </button>
+            <b>就地启动</b><span class="pb-sub" id="startNote">运行中 · 已闭锁</span>
+          </div>
+          <div class="btn-unit">
+            <button type="button" class="pb red" id="btnStop" aria-label="就地停止">
+              <span class="pb-bezel"><span class="pb-lens">
+                <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              </span></span>
+            </button>
+            <b>就地停止</b><span class="pb-sub" id="stopNote">允许操作</span>
+          </div>
+          <div class="btn-unit">
+            <button type="button" class="pb blue" id="btnReset" aria-label="故障复位">
+              <span class="pb-bezel"><span class="pb-lens">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+              </span></span>
+            </button>
+            <b>故障复位</b><span class="pb-sub" id="resetNote">无故障锁存</span>
+          </div>
+          <div class="btn-unit estop-unit">
+            <button type="button" class="estop" id="btnEstop" aria-label="紧急停机蘑菇头，按下锁定，再次点击释放" aria-pressed="false">
+              <span class="estop-base"><span class="estop-cap"><span>急停</span></span></span>
+            </button>
+            <b>紧急停机</b><span class="pb-sub" id="estopNote">按下锁定</span>
+          </div>
+        </div>
+
+        <div class="hint-bar ok" id="hintBar"><i></i><span id="hintText">就地控制：允许就地启动、停止与频率微调。</span></div>
+      </article>
+
+      <!-- 变频器与电气数显 -->
+      <article class="vfd-panel">
+        <div class="vfd-head">
+          <b>变频器与电气数显单元</b>
+          <span>模拟运行数据 · 非现场回读</span>
+        </div>
+
+        <div class="lcd-row">
+          <div class="lcd sp">
+            <span class="lab">设定频率（Hz）</span>
+            <div class="digits-row"><span class="digits" id="spVal">35.0</span><span class="unit">Hz</span></div>
+            <span class="note" id="spNote">已下发 35.0 Hz</span>
+          </div>
+          <div class="lcd pv">
+            <span class="lab">运行频率（Hz）</span>
+            <div class="digits-row"><span class="digits" id="pvVal">35.0</span><span class="unit">Hz</span></div>
+            <span class="note">变频器输出反馈 · 硬限幅 28.0–50.0 Hz</span>
+          </div>
+        </div>
+
+        <div class="trim-row">
+          <span class="trim-lab">设定微调</span>
+          <button type="button" class="tbtn" data-step="-10" aria-label="设定频率减少 1.0 赫兹">−1.0</button>
+          <button type="button" class="tbtn" data-step="-1" aria-label="设定频率减少 0.1 赫兹">−0.1</button>
+          <button type="button" class="tbtn" data-step="1" aria-label="设定频率增加 0.1 赫兹">+0.1</button>
+          <button type="button" class="tbtn" data-step="10" aria-label="设定频率增加 1.0 赫兹">+1.0</button>
+          <button type="button" class="tbtn apply" id="btnApply" disabled>下发设定</button>
+        </div>
+
+        <div class="tele-row">
+          <div class="tele"><label>母线电压</label><div class="tele-val"><span id="voltVal">398</span><i>V</i></div></div>
+          <div class="tele"><label>出口压力</label><div class="tele-val"><span id="pressVal">0.42</span><i>MPa</i></div></div>
+          <div class="tele"><label>电机绕组温度</label><div class="tele-val"><span id="tempVal">61.2</span><i>℃</i></div></div>
+          <div class="tele small"><label>三相电流 A/B/C</label><div class="tele-val"><span id="currVal">168 / 170 / 166</span><i>A</i></div></div>
+        </div>
+
+        <div class="demo-row">
+          <button type="button" class="demo-btn" id="btnInject">注入演示故障：驱动端轴承温度超限</button>
+          <span class="demo-note">离线演示 · 操作仅改变本页状态<br>未接入现场 PLC / DCS</span>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="safety-bar">
+    <span>实体急停与电气保护由现场硬件回路执行，本画面不提供任何安全旁路功能。</span>
+    <em>离线演示 · 未接入现场 PLC / DCS 信号 · 所有操作仅改变画面演示状态</em>
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const TENTH_MIN = 280, TENTH_MAX = 500; // 硬限幅 28.0–50.0 Hz
+  const MODE_ROT = { local: -42, off: 0, remote: 42 };
+
+  const state = { mode: 'local', run: true, fault: null, estop: false, set: 350, pending: 350 };
+
+  function clamp(v) { return Math.max(TENTH_MIN, Math.min(TENTH_MAX, v)); }
+  function fmt(t) { return (t / 10).toFixed(1); }
+  function derived() {
+    if (state.fault) return 'fault';
+    return state.mode !== 'off' && state.run ? 'running' : 'stopped';
+  }
+
+  function render() {
+    const d = derived();
+    const screen = $('#screen');
+    screen.dataset.state = d;
+    screen.dataset.fault = state.fault || '';
+
+    /* 转换开关 */
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      const on = b.dataset.mode === state.mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    const knob = $('#modeKnob');
+    knob.style.transform = 'rotate(' + MODE_ROT[state.mode] + 'deg)';
+    knob.setAttribute('aria-label', '三位万能转换开关，当前档位：' + ({ local: '就地控制', off: '停止检修', remote: '远方受控' })[state.mode] + '，点击切换档位');
+    document.querySelectorAll('.tm').forEach((t) => t.classList.toggle('active', Number(t.dataset.rot) === MODE_ROT[state.mode]));
+
+    /* 按钮可用性 */
+    const local = state.mode === 'local';
+    const btnStart = $('#btnStart'), btnStop = $('#btnStop'), btnReset = $('#btnReset'), btnInject = $('#btnInject'), btnEstop = $('#btnEstop');
+    btnStart.disabled = !local || !!state.fault || state.run;
+    btnStop.disabled = !local || !!state.fault || !state.run;
+    btnReset.disabled = !local || !state.fault || state.estop;
+    btnInject.disabled = !!state.fault;
+    btnStart.classList.toggle('lit', d === 'running');
+    btnStop.classList.toggle('lit', d === 'stopped');
+    btnReset.classList.toggle('breath', !!state.fault && !state.estop);
+    btnEstop.setAttribute('aria-pressed', state.estop ? 'true' : 'false');
+
+    $('#startNote').textContent = btnStart.disabled ? (state.fault ? '故障锁存 · 禁止启动' : !local ? '就地操作闭锁' : '运行中') : '可启动';
+    $('#stopNote').textContent = btnStop.disabled ? (state.fault ? '故障锁存' : !local ? '就地操作闭锁' : '已停机') : '可停止';
+    $('#resetNote').textContent = state.fault ? (state.estop ? '急停未释放' : local ? '待人工复位' : '需切至就地') : '无故障锁存';
+    $('#estopNote').textContent = state.estop ? '已拍下 · 再次点击释放' : '按下锁定';
+
+    /* 频率微调 */
+    const trimBtns = document.querySelectorAll('[data-step]');
+    trimBtns.forEach((b) => { b.disabled = !local; });
+    const apply = $('#btnApply');
+    const dirty = state.pending !== state.set;
+    apply.disabled = !local || !dirty;
+    apply.classList.toggle('pending', local && dirty);
+    apply.textContent = dirty ? '下发设定 · 待确认' : '下发设定';
+
+    /* 频率数显 */
+    const pvT = d === 'running' ? state.set : 0;
+    $('#spVal').textContent = fmt(state.pending);
+    const note = $('#spNote');
+    note.textContent = dirty ? ('待下发 → ' + fmt(state.pending) + ' Hz（当前已下发 ' + fmt(state.set) + ' Hz）') : ('已下发 ' + fmt(state.set) + ' Hz');
+    note.classList.toggle('pend', dirty);
+    $('#pvVal').textContent = fmt(pvT);
+
+    /* 电气遥测与轴承测点 */
+    const run = d === 'running';
+    const bearingFault = state.fault === 'bearing';
+    const capDE = $('#capDE'), capNDE = $('#capNDE'), capVIB = $('#capVIB'), tempVal = $('#tempVal');
+    if (run) {
+      const f = state.set / 10;
+      $('#voltVal').textContent = '398';
+      $('#pressVal').textContent = (Math.pow(f / 50, 2) * 0.86).toFixed(2);
+      tempVal.textContent = (58 + (f - 28) * 0.45).toFixed(1);
+      $('#currVal').textContent = Math.round(f * 4.8) + ' / ' + Math.round(f * 4.86) + ' / ' + Math.round(f * 4.75);
+      capDE.textContent = '62.4'; capNDE.textContent = '58.1'; capVIB.textContent = '2.1';
+    } else if (d === 'stopped') {
+      $('#voltVal').textContent = '398'; $('#pressVal').textContent = '0.00'; tempVal.textContent = '34.0';
+      $('#currVal').textContent = '0 / 0 / 0';
+      capDE.textContent = '31.2'; capNDE.textContent = '30.5'; capVIB.textContent = '0.0';
+    } else {
+      $('#voltVal').textContent = '398'; $('#pressVal').textContent = '0.00';
+      tempVal.textContent = bearingFault ? '88.0' : '46.5';
+      $('#currVal').textContent = '0 / 0 / 0';
+      capDE.textContent = bearingFault ? '96.8' : '47.0';
+      capNDE.textContent = bearingFault ? '61.2' : '45.2';
+      capVIB.textContent = bearingFault ? '7.6' : '0.0';
+    }
+    tempVal.parentElement.classList.toggle('warn', d === 'fault');
+    capDE.parentElement.classList.toggle('warn', bearingFault);
+    capVIB.parentElement.classList.toggle('warn', bearingFault);
+
+    /* 叶轮转速与运行频率联动 */
+    const imp = $('#impeller');
+    if (run) imp.style.animationDuration = ((60 / (state.set / 10)) * 0.9).toFixed(2) + 's';
+
+    /* 运行状态 */
+    const stateText = $('#stateText');
+    stateText.className = d === 'running' ? 'ok' : d === 'fault' ? 'danger' : 'standby';
+    stateText.textContent = d === 'running' ? '运行指示' : d === 'fault' ? '故障锁存' : '停机备妥';
+    $('#stateSub').textContent = d === 'running'
+      ? ('电机运行 · 反馈频率 ' + fmt(state.set) + ' Hz')
+      : d === 'fault'
+        ? (bearingFault ? '驱动端轴承温度超限 · 已保护停机' : '紧急停机已拍下 · 需就地复位')
+        : '无故障 · 允许就地启动';
+
+    /* 控制权属 */
+    const auth = {
+      local: ['就地控制权有效', '就地控制', '现场就地箱接管', '中控与远程指令已电气闭锁，允许本屏就地启停与频率设定。', 'local'],
+      off: ['检修切除 · 禁止启动', '检修切除', '就地与远方回路均断开', '转换开关位于停止检修位，就地与远方均不可启动，用于现场检修挂牌。', 'off'],
+      remote: ['远方受控 · 就地闭锁', '远方受控', '控制权移交中控', '就地启动、停止与频率微调已闭锁，请将转换开关切回就地。', 'remote']
+    };
+    const a = auth[state.mode];
+    $('#authBox').className = 'authority ' + a[4];
+    $('#authTitle').textContent = a[0];
+    $('#authSub').textContent = a[3];
+    $('#stripAuthVal').textContent = a[1];
+    $('#stripAuthSub').textContent = a[2];
+    $('#stripAuthVal').className = state.mode === 'local' ? 'info' : 'standby';
+
+    /* 声光塔灯 */
+    const lamp = d === 'running' ? 'green' : d === 'fault' ? 'red' : 'yellow';
+    $('#tower').dataset.lamp = lamp;
+    const towerText = $('#towerText');
+    towerText.textContent = lamp === 'green' ? '绿灯常亮' : lamp === 'red' ? '红灯常亮' : '黄灯常亮';
+    towerText.className = lamp === 'green' ? 'ok' : lamp === 'red' ? 'danger' : 'standby';
+    $('#towerSub').textContent = lamp === 'green' ? '机组运行正常' : lamp === 'red' ? '故障锁存 · 禁止启动' : '停机备妥 · 待机';
+
+    /* 底部联锁提示 */
+    let cls = 'ok', text = '就地控制：允许就地启动、停止与频率微调。';
+    if (state.mode === 'remote') {
+      cls = 'warn'; text = '远方受控中，就地启动闭锁；需将现场转换开关切入就地后方可操作。';
+    } else if (state.mode === 'off') {
+      cls = 'warn'; text = '检修切除：转换开关位于停止检修位，就地与远方回路均断开，禁止启动。';
+    }
+    if (state.fault === 'estop') {
+      cls = 'danger';
+      text = state.estop
+        ? '紧急停机已拍下：请先排除现场隐患并旋钮释放急停，再按「故障复位」。'
+        : '急停已释放，故障仍锁存：请按「故障复位」，复位后设备保持停机备妥，不会自动启动。';
+    } else if (state.fault === 'bearing') {
+      cls = 'danger';
+      text = state.mode === 'local'
+        ? '故障锁存（驱动端轴承温度超限）：请排查后按「故障复位」，复位后保持停机备妥。'
+        : '故障锁存：请将转换开关切至就地控制后，才能执行「故障复位」。';
+    }
+    $('#hintBar').className = 'hint-bar ' + cls;
+    $('#hintText').textContent = text;
+  }
+
+  /* ---------- 交互 ---------- */
+  function setMode(m) {
+    if (state.mode === m) return;
+    state.mode = m;
+    if (m === 'off') state.run = false; // 检修切除位：主接触器断开
+    render();
+  }
+  document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  const knob = $('#modeKnob');
+  knob.addEventListener('click', () => {
+    const order = ['local', 'off', 'remote'];
+    setMode(order[(order.indexOf(state.mode) + 1) % order.length]);
+  });
+
+  $('#btnStart').addEventListener('click', () => {
+    if (state.mode !== 'local' || state.fault) return;
+    state.run = true; render();
+  });
+  $('#btnStop').addEventListener('click', () => {
+    if (state.mode !== 'local' || state.fault) return;
+    state.run = false; render();
+  });
+  $('#btnReset').addEventListener('click', () => {
+    if (state.mode !== 'local' || !state.fault || state.estop) return;
+    state.fault = null; state.run = false; // 安全红线：复位后保持停机备妥，绝不自启
+    render();
+  });
+  $('#btnInject').addEventListener('click', () => {
+    if (state.fault) return;
+    state.fault = 'bearing'; state.run = false; render();
+  });
+  $('#btnEstop').addEventListener('click', () => {
+    if (!state.estop) { state.estop = true; state.fault = 'estop'; state.run = false; }
+    else { state.estop = false; }
+    render();
+  });
+  document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+    if (state.mode !== 'local') return;
+    state.pending = clamp(state.pending + Number(b.dataset.step));
+    render();
+  }));
+  $('#btnApply').addEventListener('click', () => {
+    if (state.mode !== 'local' || state.pending === state.set) return;
+    state.set = state.pending;
+    render();
+  });
+
+  /* ---------- 1920×1080 等比缩放适配 ---------- */
+  function fit() {
+    try {
+      const el = $('#screen');
+      if (!el) return;
+      const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+      el.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+    } catch (e) { /* 忽略 */ }
+  }
+  fit();
+  addEventListener('resize', () => { try { fit(); } catch (e) { /* 忽略 */ } });
+
+  render();
+})();
+</script>
+</body>
+</html>

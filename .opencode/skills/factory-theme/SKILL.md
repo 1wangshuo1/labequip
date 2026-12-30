@@ -139,7 +139,15 @@ metadata:
 
 ---
 
-## 8. 来源与致谢
+## 8. 主题变体 B：Finance Light（金融浅色）
+
+除本文件的默认方向（A · 工业蓝灰钢深色）外，同一套 Skill 也沉淀了第二套主题语言 **Finance Light**：高保真桌面端金融仪表盘风，浅色低饱和、白色卡片 + 1px 细描边 + 柔和浅阴影、固定 8px 栅格、240px 侧栏三组彩色图标导航、余额总览 + 点阵迷你趋势图 + Tabs + 红/绿状态标签的账单卡片。
+
+- 何时改用：财务 / 运营后台、需要"干净、可信、可落地"的浅色桌面端管理平台；对比展示时可与方向 A 并存。
+- 完整 Token、组件规则与禁止项见 `references/finance-light.md`。
+- 参考实现：`finance-demo/index.html`；截图：`finance-demo/shots/`。
+
+## 9. 来源与致谢
 
 本 Skill 是团队对以下公开方法论在「工厂主题」上的整合与再提炼（非原文复制）：
 `frontend-design`（anthropics/skills）、`refactoring-ui`（edisonmbli/refactoring-ui-skill）、`dashboard-design`（abdiraimov-otabek/dashboard-design-skill）、`no-slop-ui`（LeoStehlik/no-slop-ui）、`oil-ui` / `oil-motion-effect`（oil-oil/oil-ui）、`industrial-dashboard` / `industrial-scada` / `industrial-local-control-panel`（Migeking/industrial-dashboard-studio）、`accessibility-engineering` / `frontend-ui-engineering`（addyosmani/agent-skills）、`roast-my-chart`（holtzy/dataviz-skills）、`nothing-design`（dominikmartn/nothing-design-skill）。

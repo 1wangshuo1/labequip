@@ -1,0 +1,91 @@
+/* =========================================================
+   Factory Industrial Theme 2.0 · Design Tokens
+   用法：把 :root 块放进全局样式顶部；body 规则给最外层容器。
+   大屏场景可给最外层加 .theme-screen 使用更深的画布值。
+   ========================================================= */
+
+:root {
+  color-scheme: dark;
+
+  /* ---- 画布与表面（蓝灰钢质感，不是纯黑） ---- */
+  --bg: #102131;
+  --surface: #172b3e;      /* 卡片 / 面板 */
+  --surface-2: #112233;    /* 内嵌：输入框 / 表头 / 提醒 */
+  --surface-3: #1f3a52;    /* 悬浮 / 提亮 */
+  --line: #2b4a63;
+  --line-2: #203a50;
+  --line-strong: #447295;
+
+  /* ---- 文字（只用三级 + 一个最弱辅助） ---- */
+  --ink: #f2f7fa;          /* 主文字、数值    15.8:1 on surface */
+  --ink-2: #b9cddf;        /* 次要说明        8.5:1 */
+  --muted: #9db6cb;        /* 辅助信息        7.0:1 */
+  --faint: #88a3b9;        /* 占位 / 单位 / 最弱提示  5.4:1 */
+
+  /* ---- 品牌 / 语义色：颜色只表达一种含义 ---- */
+  --brand: #36c2ff;
+  --brand-700: #a5e7ff;
+  --brand-50: rgba(60, 200, 255, .14);
+  --ring: rgba(60, 200, 255, .22);
+  --green: #56dc98;        /* 正常 / 运行 / 达标 */
+  --amber: #ffc266;        /* 预警 / 待机 / 计划中 */
+  --red: #ff8c8c;          /* 报警 / 故障 / 逾期 */
+  --teal: #4be2cd;         /* 保养 / 借出在借 */
+  --violet: #c9bcff;       /* 计划中 */
+
+  /* ---- 形状与阴影 ---- */
+  --radius: 8px;
+  --radius-sm: 8px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .45);
+  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, .07), 0 20px 36px -28px rgba(0, 0, 0, .9);
+  --shadow-lg: 0 28px 70px -18px rgba(0, 0, 0, .88), 0 2px 8px rgba(0, 0, 0, .5);
+
+  /* ---- 字体 ---- */
+  --font: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", Consolas, monospace;
+}
+
+body.flex-screen {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  background-color: var(--bg);
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .012) 0 1px, transparent 1px 3px),
+    radial-gradient(1100px 560px at 12% -12%, rgba(60, 200, 255, .22), transparent 62%),
+    radial-gradient(900px 520px at 94% -4%, rgba(64, 224, 200, .12), transparent 62%),
+    linear-gradient(180deg, #152c41 0%, #102131 48%, #0d1c2b 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* 主按钮：青底深字（白字放青底上对比度只有 2:1，禁止） */
+.btn-primary-demo {
+  color: #04121c;
+  font-weight: 700;
+  background: var(--brand);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 10px 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 0 20px -8px rgba(60, 200, 255, .75);
+  transition: background .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.btn-primary-demo:hover { background: #6fd3ff; }
+.btn-primary-demo:active { background: #1eb0f0; transform: translateY(1px); }
+
+/* 语义徽章（底色 14% / 文字亮色 / 30% 内描边） */
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 5px; font-size: 12px; font-weight: 600; }
+.badge.ok     { background: rgba(53, 208, 127, .14); color: #6fe3a5; box-shadow: inset 0 0 0 1px rgba(53, 208, 127, .26); }
+.badge.info   { background: rgba(54, 194, 255, .14); color: #8fdcff; box-shadow: inset 0 0 0 1px rgba(54, 194, 255, .28); }
+.badge.warn   { background: rgba(255, 181, 71, .15); color: #ffc978; box-shadow: inset 0 0 0 1px rgba(255, 181, 71, .30); }
+.badge.danger { background: rgba(255, 93, 93, .15); color: #ff9b9b; box-shadow: inset 0 0 0 1px rgba(255, 93, 93, .32); }
+.badge.muted  { background: rgba(112, 133, 148, .16); color: #a7b8c7; box-shadow: inset 0 0 0 1px rgba(112, 133, 148, .28); }
+.badge.violet { background: rgba(167, 139, 250, .15); color: #c4b5fd; box-shadow: inset 0 0 0 1px rgba(167, 139, 250, .30); }
+.badge.teal   { background: rgba(45, 212, 191, .13); color: #7ee8d8; box-shadow: inset 0 0 0 1px rgba(45, 212, 191, .28); }
+.badge.rose   { background: rgba(244, 114, 182, .15); color: #ff9ec7; box-shadow: inset 0 0 0 1px rgba(244, 114, 182, .32); }
+.badge .dot   { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }

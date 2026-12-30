@@ -109,6 +109,7 @@
     plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
     edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
@@ -147,7 +148,7 @@
     borrows: [],
     maintenance: [],
     filters: {
-      equipment: { q: '', category: '', status: '' },
+      equipment: { q: '', category: '', status: '', cal: '' },
       borrow: { q: '', tab: 'all' },
       maintenance: { tab: 'all' },
     },
@@ -393,6 +394,131 @@
   }
 
   /* ========================================================
+     七·补、设备详情抽屉（右侧滑出）
+     ======================================================== */
+  const drawerRoot = document.getElementById('drawerRoot');
+  let drawerOpen = false;
+
+  function closeDrawer() {
+    if (!drawerOpen || !drawerRoot) return;
+    drawerOpen = false;
+    document.body.classList.remove('drawer-open');
+    const bd = drawerRoot.querySelector('.drawer-backdrop');
+    if (!bd) { drawerRoot.innerHTML = ''; return; }
+    bd.classList.remove('show');
+    setTimeout(() => { if (!drawerOpen) drawerRoot.innerHTML = ''; }, 260);
+  }
+
+  function drawerTimeline(eq) {
+    const events = [];
+    state.borrows.filter(b => b.equipmentId === eq.id).forEach(b => {
+      events.push({
+        date: b.borrowDate, kind: '借用', cls: 'info',
+        title: `${b.borrower} 借用${b.department ? ` · ${b.department}` : ''}`,
+        desc: `借出 ${b.borrowDate} · 应还 ${b.dueDate}${b.returnDate ? ` · 已归还` : ''}`,
+      });
+      if (b.returnDate) events.push({
+        date: b.returnDate, kind: '归还', cls: 'ok',
+        title: `${b.borrower} 归还设备`, desc: `实际归还 ${b.returnDate}`,
+      });
+    });
+    state.maintenance.filter(m => m.equipmentId === eq.id).forEach(m => {
+      const st = MAINT_STATUS[m.status] || MAINT_STATUS.planned;
+      events.push({
+        date: m.completedDate || m.date, kind: m.type, cls: MAINT_TYPE_CLS[m.type] || 'info',
+        title: `${m.type} · ${st.label}`,
+        desc: `${m.date}${m.completedDate ? ` → ${m.completedDate}` : ''} · ${m.technician || '未指派人员'}${m.cost ? ` · ${fmtMoney(m.cost)}` : ''}`,
+      });
+    });
+    events.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (!events.length) return '<p class="drawer-empty">这台设备还没有借用或维护记录。</p>';
+    return `<ol class="timeline">${events.slice(0, 6).map(ev => `
+      <li class="timeline-item">
+        <span class="tl-dot ${ev.cls}"></span>
+        <div class="tl-main">
+          <div class="tl-top"><span class="tl-kind ${ev.cls}">${esc(ev.kind)}</span><span class="tl-date mono">${esc(ev.date)}</span></div>
+          <div class="tl-title">${esc(ev.title)}</div>
+          <div class="tl-desc">${esc(ev.desc)}</div>
+        </div>
+      </li>`).join('')}</ol>`;
+  }
+
+  function openEquipmentDrawer(id) {
+    if (!drawerRoot) return;
+    const e = eqById(id);
+    if (!e) { toast('设备不存在或已被删除', 'warn'); return; }
+    const st = EQ_STATUS[e.status] || EQ_STATUS.available;
+    const cal = calibrationInfo(e);
+    const catColor = CATEGORY_COLORS[e.category] || CATEGORY_COLORS['其他'];
+    const active = activeBorrowOf(e.id);
+    const calWarn = !!(cal && cal.level !== 'ok');
+    const calText = e.calibrationDue ? `${e.calibrationDue}${calWarn ? `（${cal.label}）` : ''}` : '无需校准 / 未设置';
+    const kv = (label, value, cls = '') => `<div class="kv-item${cls ? ' ' + cls : ''}"><dt>${label}</dt><dd>${value}</dd></div>`;
+    const borrowHTML = active
+      ? `<div class="borrow-now">
+           ${avatar(active.borrower, 36)}
+           <div class="borrow-info"><b>${esc(active.borrower)} 正在使用</b><span>${esc(active.department || '未填写部门')} · 借出 ${esc(active.borrowDate)} · 应还 ${esc(active.dueDate)}</span></div>
+           <span class="badge ${borrowInfo(active).cls}"><i class="dot"></i>${esc(borrowInfo(active).label)}</span>
+         </div>`
+      : `<p class="drawer-empty">${e.status === 'available' ? '当前未被借用，可登记借用。' : e.status === 'maintenance' ? '设备正在维修保养中，暂不可借用。' : '设备已停用，不参与借用。'}</p>`;
+    const actions = [
+      e.status === 'available' ? `<button type="button" class="btn primary sm" data-action="drawer-borrow" data-id="${esc(e.id)}">${icon('borrow', 15)}<span>登记借用</span></button>` : '',
+      `<button type="button" class="btn ghost sm" data-action="drawer-edit" data-id="${esc(e.id)}">${icon('edit', 15)}<span>编辑档案</span></button>`,
+      `<button type="button" class="btn ghost sm" data-drawer-close>关闭</button>`,
+    ].join('');
+
+    drawerRoot.innerHTML = `
+      <div class="drawer-backdrop" data-drawer-backdrop>
+        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
+          <header class="drawer-head">
+            <div class="drawer-head-main">
+              <span class="drawer-kicker mono">设备档案 · ${esc(e.id)}</span>
+              <h3 id="drawerTitle">${esc(e.name)}</h3>
+              <div class="drawer-tags">
+                ${statusBadge(st.cls, st.label)}
+                <span class="cat-tag"><i style="background:${catColor}"></i>${esc(e.category)}</span>
+                ${e.model ? `<span class="drawer-model mono">${esc(e.model)}</span>` : ''}
+              </div>
+            </div>
+            <button type="button" class="icon-btn" data-drawer-close aria-label="关闭设备详情">${icon('x', 18)}</button>
+          </header>
+          <div class="drawer-body">
+            ${calWarn ? `<div class="drawer-alert ${cal.level}">${icon('clock', 16)}<span>校准提醒：${esc(cal.label)}（到期日 ${esc(e.calibrationDue)}）</span></div>` : ''}
+            <section class="drawer-sec">
+              <h4>基本信息</h4>
+              <dl class="kv-grid">
+                ${kv('存放位置', esc(e.location || '—'))}
+                ${kv('负责人', esc(e.owner || '—'))}
+                ${kv('出厂编号', `<span class="mono">${esc(e.serial || '—')}</span>`)}
+                ${kv('购置日期', esc(e.purchaseDate || '—'))}
+                ${kv('购置金额', e.price ? fmtMoney(e.price) : '—')}
+                ${kv('校准到期', esc(calText), cal && cal.level === 'overdue' ? 'warn' : calWarn ? 'soon' : '')}
+                ${e.note ? kv('备注', esc(e.note), 'full') : ''}
+              </dl>
+            </section>
+            <section class="drawer-sec">
+              <h4>当前借用</h4>
+              ${borrowHTML}
+            </section>
+            <section class="drawer-sec">
+              <h4>最近记录 <span class="drawer-count">${state.borrows.filter(b => b.equipmentId === e.id).length} 条借用 · ${state.maintenance.filter(m => m.equipmentId === e.id).length} 条维护</span></h4>
+              ${drawerTimeline(e)}
+            </section>
+          </div>
+          <footer class="drawer-foot">${actions}</footer>
+        </aside>
+      </div>`;
+    const bd = drawerRoot.querySelector('.drawer-backdrop');
+    document.body.classList.add('drawer-open');
+    drawerOpen = true;
+    requestAnimationFrame(() => bd.classList.add('show'));
+    const panel = bd.querySelector('.drawer');
+    if (panel) panel.focus({ preventScroll: true });
+    bd.addEventListener('mousedown', (ev) => { if (ev.target === bd) closeDrawer(); });
+    bd.querySelectorAll('[data-drawer-close]').forEach((b) => b.addEventListener('click', closeDrawer));
+  }
+
+  /* ========================================================
      八、通用片段
      ======================================================== */
   function emptyState({ iconName = 'inbox', title, desc = '', action = '' }) {
@@ -439,6 +565,10 @@
       v.classList.toggle('active', v.id === `view-${state.view}`);
     });
     document.body.dataset.view = state.view;
+    const gsInput = document.getElementById('globalSearch');
+    if (gsInput && document.activeElement !== gsInput) {
+      gsInput.value = state.view === 'equipment' ? (state.filters.equipment.q || '') : '';
+    }
 
     if (state.view === 'dashboard') renderDashboard();
     else if (state.view === 'equipment') renderEquipment();
@@ -467,15 +597,16 @@
   /* ========================================================
      十、渲染 · 仪表盘
      ======================================================== */
-  function statCard({ bg, fg, tint, iconName, label, value, unit, foot }) {
-    return `<article class="stat-card" style="--tint:${tint};--kpi-color:${fg}">
-      <div class="stat-top">
+  function statCard({ key, bg, fg, tint, iconName, label, value, unit, foot }) {
+    return `<button type="button" class="stat-card" data-kpi="${esc(key)}" style="--tint:${tint};--kpi-color:${fg}" aria-label="${esc(label)}：点击查看">
+      <span class="stat-top">
         <span class="stat-icon" style="background:${bg};color:${fg};border-color:${tint}">${icon(iconName, 19)}</span>
-      </div>
-      <div class="stat-label">${label}</div>
-      <div class="stat-value">${value}${unit ? `<small>${unit}</small>` : ''}</div>
-      <div class="stat-foot">${foot}</div>
-    </article>`;
+        <span class="stat-go" aria-hidden="true">${icon('arrowRight', 15)}</span>
+      </span>
+      <span class="stat-label">${label}</span>
+      <span class="stat-value">${value}${unit ? `<small>${unit}</small>` : ''}</span>
+      <span class="stat-foot">${foot}</span>
+    </button>`;
   }
 
   function donutSVG(data, total) {
@@ -591,29 +722,29 @@
     /* ---- 统计卡片 ---- */
     const stats = [
       statCard({
-        bg: 'rgba(54,194,255,.14)', fg: '#36c2ff', tint: 'rgba(54,194,255,.32)', iconName: 'box',
+        key: 'total', bg: 'rgba(54,194,255,.14)', fg: '#36c2ff', tint: 'rgba(54,194,255,.32)', iconName: 'box',
         label: '设备总数', value: total, unit: '台',
         foot: `在用资产总值 <strong>${fmtWan(totalValue)}</strong>`,
       }),
       statCard({
-        bg: 'rgba(53,208,127,.14)', fg: '#35d07f', tint: 'rgba(53,208,127,.32)', iconName: 'checkCircle',
+        key: 'available', bg: 'rgba(53,208,127,.14)', fg: '#35d07f', tint: 'rgba(53,208,127,.32)', iconName: 'checkCircle',
         label: '空闲可用', value: available, unit: '台',
         foot: `可用率 <strong>${availRate}%</strong> · 停用 ${retired} 台`,
       }),
       statCard({
-        bg: 'rgba(45,226,166,.12)', fg: '#2de2a6', tint: 'rgba(45,226,166,.30)', iconName: 'borrow',
+        key: 'borrowed', bg: 'rgba(45,226,166,.12)', fg: '#2de2a6', tint: 'rgba(45,226,166,.30)', iconName: 'borrow',
         label: '借出使用中', value: borrowed, unit: '台',
         foot: overdueBorrows
           ? `<span class="t-down">${icon('alert', 13)}${overdueBorrows} 台已逾期未还</span>`
           : `<span class="t-up">${icon('checkCircle', 13)}全部按期借用中</span>`,
       }),
       statCard({
-        bg: 'rgba(255,181,71,.14)', fg: '#ffb547', tint: 'rgba(255,181,71,.32)', iconName: 'wrench',
+        key: 'maintenance', bg: 'rgba(255,181,71,.14)', fg: '#ffb547', tint: 'rgba(255,181,71,.32)', iconName: 'wrench',
         label: '维修保养中', value: maintenance, unit: '台',
         foot: `进行中任务 <strong>${ongoingMaint}</strong> 项`,
       }),
       statCard({
-        bg: 'rgba(255,93,93,.14)', fg: '#ff7b7b', tint: 'rgba(255,93,93,.32)', iconName: 'clock',
+        key: 'calibration', bg: 'rgba(255,93,93,.14)', fg: '#ff7b7b', tint: 'rgba(255,93,93,.32)', iconName: 'clock',
         label: '校准提醒', value: calSoonList.length, unit: '台',
         foot: calOverdue
           ? `<span class="t-down">${icon('alert', 13)}${calOverdue} 台已逾期</span> · 30 天内到期`
@@ -649,12 +780,12 @@
             <div class="donut-center"><strong>${catTotal}</strong><span>台设备</span></div>
           </div>
           <div class="donut-legend">
-            ${catData.map(d => `<div class="legend-item">
+            ${catData.map(d => `<button type="button" class="legend-item" data-goto="equipment" data-category="${esc(d.label)}" title="查看「${esc(d.label)}」设备" aria-label="查看「${esc(d.label)}」设备">
               <span class="legend-dot" style="background:${d.color}"></span>
               <span class="legend-name">${esc(d.label)}</span>
               <span class="legend-val">${d.value} 台</span>
               <span class="legend-pct">${Math.round((d.value / catTotal) * 100)}%</span>
-            </div>`).join('')}
+            </button>`).join('')}
           </div>
         </div>`
       : `<div class="mini-empty">${icon('box', 24)}<span>暂无设备数据</span></div>`;
@@ -671,10 +802,10 @@
     const maxLoc = Math.max(1, ...locData.map(d => d.value));
     const barsHTML = locData.length
       ? `<div class="bar-list">${locData.map((d, i) => `
-          <div class="bar-row">
-            <div class="bar-meta"><span>${esc(d.label)}</span><b>${d.value} 台</b></div>
-            <div class="bar-track"><div class="bar-fill" style="width:${((d.value / maxLoc) * 100).toFixed(1)}%;animation-delay:${i * 55}ms"></div></div>
-          </div>`).join('')}</div>`
+          <button type="button" class="bar-row bar-btn" data-goto="equipment" data-q="${esc(d.label)}" title="查看位于「${esc(d.label)}」的设备">
+            <span class="bar-meta"><span>${esc(d.label)}</span><b>${d.value} 台</b></span>
+            <span class="bar-track"><span class="bar-fill" style="width:${((d.value / maxLoc) * 100).toFixed(1)}%;animation-delay:${i * 55}ms"></span></span>
+          </button>`).join('')}</div>`
       : `<div class="mini-empty">${icon('box', 24)}<span>暂无位置数据</span></div>`;
 
     /* ---- 最近借还动态 ---- */
@@ -684,14 +815,14 @@
     const recentHTML = recent.length
       ? `<div class="activity-list">${recent.map(b => {
           const info = borrowInfo(b);
-          return `<div class="activity">
+          return `<button type="button" class="activity" data-goto="borrow" data-q="${esc(b.borrower)}" title="查看 ${esc(b.borrower)} 的借还记录">
             ${avatar(b.borrower, 34)}
-            <div class="activity-main">
-              <div class="activity-title">${esc(b.borrower)} 借用了 ${esc(eqName(b.equipmentId))}</div>
-              <div class="activity-sub">${esc(b.department || '未填写部门')} · 借出 ${esc(shortDate(b.borrowDate))} · 应还 ${esc(shortDate(b.dueDate))}</div>
-            </div>
+            <span class="activity-main">
+              <span class="activity-title">${esc(b.borrower)} 借用了 ${esc(eqName(b.equipmentId))}</span>
+              <span class="activity-sub">${esc(b.department || '未填写部门')} · 借出 ${esc(shortDate(b.borrowDate))} · 应还 ${esc(shortDate(b.dueDate))}</span>
+            </span>
             ${statusBadge(info.cls, info.label)}
-          </div>`;
+          </button>`;
         }).join('')}</div>`
       : `<div class="mini-empty">${icon('borrow', 24)}<span>暂无借用记录</span></div>`;
 
@@ -713,7 +844,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-title">设备分类分布</h2>
-              <p class="card-sub">按设备类别统计数量与占比</p>
+              <p class="card-sub">按设备类别统计数量与占比 · 点击图例查看对应分类设备</p>
             </div>
           </div>
           ${donutHTML}
@@ -723,7 +854,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-title">各区域设备数量</h2>
-              <p class="card-sub">按存放位置统计（含全部状态）</p>
+              <p class="card-sub">按存放位置统计 · 点击条目查看对应位置设备</p>
             </div>
           </div>
           ${barsHTML}
@@ -733,7 +864,7 @@
           <div class="card-head">
             <div>
               <h2 class="card-title">最近借还动态</h2>
-              <p class="card-sub">最新 5 条借用记录</p>
+              <p class="card-sub">最新 5 条借用记录 · 点击查看对应借还记录</p>
             </div>
             <button type="button" class="card-link" data-goto="borrow">查看全部 ${icon('arrowRight', 14)}</button>
           </div>
@@ -751,6 +882,10 @@
     return state.equipment.filter(e => {
       if (f.category && e.category !== f.category) return false;
       if (f.status && e.status !== f.status) return false;
+      if (f.cal === 'attention') {
+        const c = calibrationInfo(e);
+        if (!c || (c.level !== 'soon' && c.level !== 'overdue')) return false;
+      }
       if (q) {
         const hay = [e.id, e.name, e.model, e.owner, e.location, e.serial, e.category, e.note].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
@@ -767,7 +902,7 @@
         <div class="card-head">
           <div>
             <h2 class="card-title">设备台账 <span class="count-pill">${state.equipment.length}</span></h2>
-            <p class="card-sub">管理仪器设备档案、状态与存放信息</p>
+            <p class="card-sub">管理仪器设备档案、状态与存放信息 · 点击任意行查看完整档案与历史记录</p>
           </div>
           <button type="button" class="btn primary" data-action="equipment-add">${icon('plus', 17)}<span>新增设备</span></button>
         </div>
@@ -783,6 +918,10 @@
           <select id="eqStatus" class="select" aria-label="按状态筛选">
             <option value="">全部状态</option>
             ${Object.entries(EQ_STATUS).map(([k, v]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${v.label}</option>`).join('')}
+          </select>
+          <select id="eqCal" class="select" aria-label="按校准状态筛选">
+            <option value="">全部校准状态</option>
+            <option value="attention"${f.cal === 'attention' ? ' selected' : ''}>校准提醒（30 天内 / 已逾期）</option>
           </select>
           <button type="button" class="btn ghost sm" data-action="equipment-reset" id="eqResetBtn" hidden>${icon('reset', 15)}<span>重置筛选</span></button>
           <span class="filter-result" id="eqResultCount"></span>
@@ -803,6 +942,10 @@
       f.status = e.target.value;
       renderEquipmentTable();
     });
+    el.querySelector('#eqCal').addEventListener('change', e => {
+      f.cal = e.target.value;
+      renderEquipmentTable();
+    });
 
     renderEquipmentTable();
   }
@@ -812,7 +955,7 @@
     if (!wrap) return;
     const f = state.filters.equipment;
     const total = state.equipment.length;
-    const filtering = !!(f.q || f.category || f.status);
+    const filtering = !!(f.q || f.category || f.status || f.cal);
     const list = filteredEquipment();
 
     const resetBtn = document.getElementById('eqResetBtn');
@@ -850,9 +993,9 @@
     }
     const catColor = CATEGORY_COLORS[e.category] || CATEGORY_COLORS['其他'];
 
-    return `<tr>
+    return `<tr class="row-click" data-action="equipment-view" data-id="${esc(e.id)}" title="点击查看「${esc(e.name)}」完整档案">
       <td>
-        <div class="cell-title">${esc(e.name)}</div>
+        <div class="cell-title with-more"><span>${esc(e.name)}</span><span class="row-more" aria-hidden="true">${icon('arrowRight', 13)}</span></div>
         <div class="cell-sub"><span class="mono">${esc(e.id)}</span>${e.model ? `<span class="sep">·</span><span>${esc(e.model)}</span>` : ''}</div>
       </td>
       <td><span class="cat-tag"><i style="background:${catColor}"></i>${esc(e.category)}</span></td>
@@ -862,6 +1005,7 @@
       <td>${statusBadge(st.cls, st.label)}</td>
       <td>
         <div class="row-actions">
+          <button type="button" class="icon-btn sm act-view" data-action="equipment-view" data-id="${esc(e.id)}" title="查看详情" aria-label="查看 ${esc(e.name)} 详情">${icon('eye', 17)}</button>
           ${e.status === 'available' ? `<button type="button" class="icon-btn sm act-borrow" data-action="borrow-equipment" data-id="${esc(e.id)}" title="登记借用" aria-label="登记借用 ${esc(e.name)}">${icon('borrow', 17)}</button>` : ''}
           <button type="button" class="icon-btn sm act-edit" data-action="equipment-edit" data-id="${esc(e.id)}" title="编辑" aria-label="编辑 ${esc(e.name)}">${icon('edit', 17)}</button>
           <button type="button" class="icon-btn sm act-del" data-action="equipment-delete" data-id="${esc(e.id)}" title="删除" aria-label="删除 ${esc(e.name)}">${icon('trash', 17)}</button>
@@ -1155,7 +1299,7 @@
 
     return `<tr>
       <td>
-        <div class="cell-title">${esc(eq ? eq.name : '已删除设备')}</div>
+        <div class="cell-title">${eq ? `<button type="button" class="cell-link" data-action="equipment-view" data-id="${esc(eq.id)}" title="查看「${esc(eq.name)}」设备档案">${esc(eq.name)}</button>` : '已删除设备'}</div>
         <div class="cell-sub">
           <span class="mono">${esc(b.equipmentId)}</span>
           ${eq && eq.location ? `<span class="sep">·</span><span>${esc(eq.location)}</span>` : ''}
@@ -1413,7 +1557,7 @@
 
     return `<tr>
       <td>
-        <div class="cell-title">${esc(eq ? eq.name : '已删除设备')}</div>
+        <div class="cell-title">${eq ? `<button type="button" class="cell-link" data-action="equipment-view" data-id="${esc(eq.id)}" title="查看「${esc(eq.name)}」设备档案">${esc(eq.name)}</button>` : '已删除设备'}</div>
         <div class="cell-sub"><span class="mono">${esc(m.id)}</span><span class="sep">·</span><span class="mono">${esc(m.equipmentId)}</span></div>
         ${m.note ? `<div class="cell-note" title="${esc(m.note)}">${esc(m.note)}</div>` : ''}
       </td>
@@ -1637,7 +1781,7 @@
       onConfirm() {
         Object.assign(state, seedData());
         state.filters = {
-          equipment: { q: '', category: '', status: '' },
+          equipment: { q: '', category: '', status: '', cal: '' },
           borrow: { q: '', tab: 'all' },
           maintenance: { tab: 'all' },
         };
@@ -1652,10 +1796,13 @@
      ======================================================== */
   const ACTIONS = {
     'equipment-add': () => openEquipmentForm(),
+    'equipment-view': ({ id }) => openEquipmentDrawer(id),
+    'drawer-edit': ({ id }) => { closeDrawer(); openEquipmentForm(id); },
+    'drawer-borrow': ({ id }) => { closeDrawer(); openBorrowForm(id); },
     'equipment-edit': ({ id }) => openEquipmentForm(id),
     'equipment-delete': ({ id }) => deleteEquipment(id),
     'equipment-reset': () => {
-      state.filters.equipment = { q: '', category: '', status: '' };
+      state.filters.equipment = { q: '', category: '', status: '', cal: '' };
       renderEquipment();
     },
     'borrow-equipment': ({ id }) => openBorrowForm(id),
@@ -1683,16 +1830,32 @@
       if (fn) fn(actionEl.dataset);
       return;
     }
+    const kpiEl = e.target.closest('[data-kpi]');
+    if (kpiEl) {
+      const map = {
+        total: () => { state.filters.equipment = { q: '', category: '', status: '', cal: '' }; navigate('equipment'); },
+        available: () => { state.filters.equipment = { q: '', category: '', status: 'available', cal: '' }; navigate('equipment'); },
+        borrowed: () => { state.filters.borrow = { tab: 'active', q: '' }; navigate('borrow'); },
+        maintenance: () => { state.filters.maintenance = { tab: 'ongoing' }; navigate('maintenance'); },
+        calibration: () => { state.filters.equipment = { q: '', category: '', status: '', cal: 'attention' }; navigate('equipment'); },
+      };
+      const fn = map[kpiEl.dataset.kpi];
+      if (fn) fn();
+      return;
+    }
     const gotoEl = e.target.closest('[data-goto]');
     if (gotoEl) {
-      const view = gotoEl.dataset.goto;
+      const ds = gotoEl.dataset;
+      const view = ds.goto;
       if (view === 'borrow') {
-        state.filters.borrow.tab = gotoEl.dataset.tab || 'all';
-        state.filters.borrow.q = '';
+        state.filters.borrow = { tab: ds.tab || 'all', q: ds.q || '' };
       } else if (view === 'maintenance') {
-        state.filters.maintenance.tab = gotoEl.dataset.tab || 'all';
+        state.filters.maintenance = { tab: ds.tab || 'all' };
       } else if (view === 'equipment') {
-        state.filters.equipment = { q: '', category: '', status: '' };
+        const hasFilter = ds.category !== undefined || ds.status !== undefined || ds.cal !== undefined || ds.q !== undefined;
+        state.filters.equipment = hasFilter
+          ? { q: ds.q || '', category: ds.category || '', status: ds.status || '', cal: ds.cal || '' }
+          : { q: '', category: '', status: '', cal: '' };
       }
       navigate(view);
     }
@@ -1728,8 +1891,34 @@
 
     document.addEventListener('click', handleClick);
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && modalOpen) closeModal();
+      if (e.key === 'Escape') {
+        if (modalOpen) closeModal();
+        else if (drawerOpen) closeDrawer();
+        return;
+      }
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const t = e.target;
+        const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+        if (typing || modalOpen || drawerOpen) return;
+        const gi = document.getElementById('globalSearch');
+        if (gi && gi.offsetParent !== null) { e.preventDefault(); gi.focus(); gi.select(); }
+      }
     });
+
+    /* 全局搜索：输入设备 / 编号 / 负责人等，回车跳转设备台账并筛选 */
+    const gsForm = document.getElementById('globalSearchForm');
+    const gsInput = document.getElementById('globalSearch');
+    if (gsForm && gsInput) {
+      gsForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const q = gsInput.value.trim();
+        state.filters.equipment = { q, category: '', status: '', cal: '' };
+        navigate('equipment');
+      });
+      gsInput.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { gsInput.value = ''; gsInput.blur(); }
+      });
+    }
     window.addEventListener('hashchange', () => {
       state.view = viewFromHash();
       closeSidebar();

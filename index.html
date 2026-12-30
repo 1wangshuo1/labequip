@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="LabEquip 实验室设备管理平台：设备台账、借还登记、维护保养与到期提醒，一站式管理实验室仪器设备。" />
   <title>LabEquip · 实验室设备管理平台</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1622'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='%2336c2ff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23112333'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='%2336c2ff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
-  <meta name="theme-color" content="#071019" />
+  <meta name="theme-color" content="#102131" />
 </head>
 <body>
   <div class="app">
@@ -63,6 +63,11 @@
           <h1 id="pageTitle">仪表盘</h1>
           <p id="pageSubtitle">实验室设备运行总览</p>
         </div>
+        <form class="global-search" id="globalSearchForm" role="search" aria-label="全局搜索设备">
+          <span data-icon="search" data-size="16"></span>
+          <input id="globalSearch" type="search" placeholder="搜索设备、编号、负责人…" aria-label="全局搜索设备" autocomplete="off" />
+          <kbd>/</kbd>
+        </form>
         <div class="topbar-actions">
           <div class="date-chip"><span data-icon="calendar" data-size="16"></span><span id="todayLabel"></span></div>
           <button type="button" class="btn primary" id="quickAddBtn"><span data-icon="plus" data-size="17"></span><span class="quick-add-text">新增设备</span></button>
@@ -79,6 +84,7 @@
   </div>
 
   <div id="modalRoot"></div>
+  <div id="drawerRoot"></div>
   <div id="toastRoot" class="toast-root" aria-live="polite"></div>
 
   <script src="app.js"></script>

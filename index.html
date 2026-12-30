@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="LabEquip 实验室设备管理平台：设备台账、借还登记、维护保养与到期提醒，一站式管理实验室仪器设备。" />
+  <title>LabEquip · 实验室设备管理平台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- ============ 侧边栏 ============ -->
+    <aside class="sidebar" id="sidebar" aria-label="侧边导航">
+      <a class="brand" href="#/dashboard" aria-label="LabEquip 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>LabEquip</strong>
+          <span>实验室设备管理平台</span>
+        </span>
+      </a>
+
+      <div class="nav-label">工作台</div>
+      <nav class="nav" aria-label="主导航">
+        <button type="button" class="nav-item" data-view="dashboard">
+          <span data-icon="dashboard" data-size="19"></span><span>仪表盘</span>
+        </button>
+        <button type="button" class="nav-item" data-view="equipment">
+          <span data-icon="equipment" data-size="19"></span><span>设备台账</span>
+          <span class="nav-count" id="navCountEquipment"></span>
+        </button>
+        <button type="button" class="nav-item" data-view="borrow">
+          <span data-icon="borrow" data-size="19"></span><span>借还记录</span>
+          <span class="nav-count" id="navCountBorrow"></span>
+        </button>
+        <button type="button" class="nav-item" data-view="maintenance">
+          <span data-icon="maintenance" data-size="19"></span><span>维护保养</span>
+          <span class="nav-count" id="navCountMaintenance"></span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="storage-note">
+          <span data-icon="shield" data-size="16"></span>
+          <p>数据仅保存在本机浏览器中，不会上传到网络。</p>
+        </div>
+        <div class="side-actions">
+          <button type="button" class="btn-side" id="exportBtn"><span data-icon="download" data-size="15"></span>导出数据</button>
+          <button type="button" class="btn-side" id="resetBtn"><span data-icon="reset" data-size="15"></span>重置演示</button>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- ============ 主内容区 ============ -->
+    <main class="main">
+      <header class="topbar">
+        <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="打开导航菜单"><span data-icon="menu" data-size="21"></span></button>
+        <div class="topbar-title">
+          <h1 id="pageTitle">仪表盘</h1>
+          <p id="pageSubtitle">实验室设备运行总览</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="date-chip"><span data-icon="calendar" data-size="16"></span><span id="todayLabel"></span></div>
+          <button type="button" class="btn primary" id="quickAddBtn"><span data-icon="plus" data-size="17"></span><span class="quick-add-text">新增设备</span></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="view" id="view-dashboard" aria-label="仪表盘"></section>
+        <section class="view" id="view-equipment" aria-label="设备台账"></section>
+        <section class="view" id="view-borrow" aria-label="借还记录"></section>
+        <section class="view" id="view-maintenance" aria-label="维护保养"></section>
+      </div>
+    </main>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

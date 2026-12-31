@@ -407,16 +407,11 @@
   function earliestText(eq) {
     const st = equipmentStatus(eq);
     if (st.key === 'maintenance') return '恢复时间待确认';
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
     const when = (d) => {
       if (!d) return '现在可借';
       const dd = new Date(d);
       dd.setHours(0, 0, 0, 0);
-      const diff = Math.round((dd - today) / 86400000);
       const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-      if (diff === 0) return `最早今天 ${hm}`;
-      if (diff === 1) return `最早明天 ${hm}`;
       return `最早 ${dd.getMonth() + 1}月${dd.getDate()}日 ${hm}`;
     };
     if (st.key === 'borrowed') {
@@ -584,24 +579,34 @@
     const keys = Object.keys(IDENTITIES).filter((k) => roles.includes(IDENTITIES[k].role));
     const title = mode === 'borrower' ? '选择借用人身份' : mode === 'admin' ? '选择管理员身份' : '选择演示身份';
     const desc = mode === 'borrower'
-      ? '预约借用需要使用借用人身份。演示环境不连接真实登录，可直接以演示借用人身份继续。'
+      ? '预约借用需要借用人身份。演示环境不连接真实登录。'
       : mode === 'admin'
-        ? '管理端需要使用设备管理员身份。演示环境不连接真实登录，可直接以演示管理员身份继续。'
-        : '演示环境不连接真实登录。选择一个身份查看对应功能，之后可在右上角随时切换。';
+        ? '管理端需要设备管理员身份。演示环境不连接真实登录。'
+        : '演示环境不连接真实登录，选择一个身份继续。';
     const body = `<div class="identity-options">${keys.map((k) => {
       const idn = IDENTITIES[k];
-      const detail = idn.role === 'borrower' ? `${idn.department} · 预约设备、查看我的借用` : '设备管理 · 审核预约、登记取用与归还';
-      return `<button type="button" class="identity-option" data-identity="${k}"${state.identityId === k ? ' aria-pressed="true"' : ''}>
+      const detail = idn.role === 'borrower'
+        ? `${idn.department} · 可预约设备、查看我的借用`
+        : `${idn.department} · 审核预约、登记取用与归还`;
+      const current = state.identityId === k;
+      return `<button type="button" class="identity-option${current ? ' is-current' : ''}" data-identity="${k}"${current ? ' aria-pressed="true"' : ''}>
         <span class="identity-avatar" aria-hidden="true">${esc(idn.name.slice(0, 1))}</span>
-        <span class="identity-option-main"><span class="identity-option-name">${esc(idn.name)} · ${esc(idn.roleLabel)}</span><span class="identity-option-desc">${esc(detail)}</span></span>
-        ${icon('chevronRight', 18)}
+        <span class="identity-option-main">
+          <span class="identity-option-title">
+            <span class="identity-option-name">${esc(idn.name)}</span>
+            <span class="identity-option-role">${esc(idn.roleLabel)}</span>
+            ${current ? '<span class="identity-option-current">当前</span>' : ''}
+          </span>
+          <span class="identity-option-desc">${esc(detail)}</span>
+        </span>
+        <span class="identity-option-go" aria-hidden="true">${icon('chevronRight', 18)}</span>
       </button>`;
     }).join('')}</div>`;
     openDialog({
       title,
       description: desc,
       body,
-      actions: `<button type="button" class="btn btn-ghost" data-dialog-close>取消</button>`,
+      actions: `<span class="dialog-foot-note">${mode === 'any' ? '可在右上角随时切换身份' : '身份只保存在本机浏览器'}</span><button type="button" class="btn btn-ghost btn-sm" data-dialog-close>取消</button>`,
       size: 'sm',
       onMount(dlg) {
         const options = [...dlg.querySelectorAll('[data-identity]')];
@@ -626,12 +631,11 @@
   }
 
   function openMobileMenu() {
-    const isAdmin = getIdentity() && getIdentity().role === 'admin';
     const body = `<div class="mobile-menu-list">
       <a href="#/equipment">设备目录 ${icon('chevronRight', 18)}</a>
       <a href="#/" data-scroll="how">借用流程 ${icon('chevronRight', 18)}</a>
       <a href="#/borrowings">我的借用 ${icon('chevronRight', 18)}</a>
-      ${isAdmin ? `<a href="#/admin">管理端 ${icon('chevronRight', 18)}</a>` : ''}
+      <a href="#/admin">管理端 ${icon('chevronRight', 18)}</a>
     </div>`;
     openDialog({ title: '导航', size: 'sm', body, actions: '', onMount(dlg) { const first = dlg.querySelector('.mobile-menu-list a'); if (first) first.focus(); } });
   }

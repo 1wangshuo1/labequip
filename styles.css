@@ -1,12 +1,13 @@
 /* =========================================================
    LabEquip · 实验室设备管理平台
-   主题：Finance Light（高保真桌面端金融仪表盘风）
-   - 8px 栅格：侧栏 240 / 顶栏 72 / 内容内边距 24·32 / 卡片间距 24 / 控件高 40·32 / 账单行 64
-   - 低饱和浅色：画布 #F5F7FA、白色卡片 #FFFFFF、1px #E7EBF1 描边、柔和浅阴影
-   - 唯一主色 #4659A8；红/绿/琥珀只用于状态与金额方向，不铺大面积
-   - 侧栏三大组（总览 / 资产流转 / 运维保障），模块图标用低饱和彩底 + 同色线性图标区分
-   - 主区：资产余额总览 + 点阵走势、借还概览、可点击 KPI 卡、Tabs + 账单式借还卡片、待办、分类与区域分布
-   - 无毛玻璃、无渐变、无发光装饰；所有卡片边缘、列与数字右对齐
+   主题：Finance Light（桌面端运营后台）
+   - 8px 栅格：侧栏 240 / 顶栏 72 / 内容内边距 24·32 / 卡片间距 24 / 控件高 40·32
+   - 低饱和浅色：画布 #F5F7FA、白色卡片 #FFFFFF、1px #E7EBF1 描边、浅阴影
+   - 唯一主色 #4659A8；红/绿/琥珀只用于真实状态
+   - 侧栏三大组（总览 / 资产流转 / 运维保障）
+   - 工作台（首屏）：今日待办概览 + 设备清单（按关注度排序，行内直接动作）+ 待办队列（带直接动作）
+   - 资产统计（二级页）：资产总值与 14 天在借走势、借还流转、分类与区域分布
+   - 无毛玻璃、无渐变、无发光装饰；动效只回应用户操作
    ========================================================= */
 
 /* ---------- 变量与基础 ---------- */
@@ -185,6 +186,7 @@ a { color: inherit; }
 .ico-blue { background: var(--blue-bg); color: var(--blue); }
 .ico-amber { background: var(--amber-bg); color: var(--amber-ink); }
 .ico-teal { background: var(--teal-bg); color: var(--teal); }
+.ico-slate { background: var(--slate-bg); color: var(--slate-ink); }
 .nav-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-count {
   margin-left: auto;
@@ -319,11 +321,7 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
 
 .content { flex: 1; padding: 24px 32px 32px; min-width: 0; }
 .view { display: none; }
-.view.active { display: block; animation: viewIn .3s cubic-bezier(.22, 1, .36, 1) both; }
-@keyframes viewIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+.view.active { display: block; }
 
 /* ---------- 按钮 ---------- */
 .btn {
@@ -471,7 +469,7 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
 }
 .card-link:hover { background: var(--brand-50); }
 
-/* ---------- 仪表盘：余额总览 + 借还概览 ---------- */
+/* ---------- 资产统计：余额总览 + 借还概览 ---------- */
 .overview-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -482,7 +480,7 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
 .balance-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 32px; }
 .balance-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .balance-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.eyebrow { font-size: 12.5px; font-weight: 500; color: var(--muted); letter-spacing: .3px; }
+.metric-label { font-size: 13px; font-weight: 500; color: var(--muted); }
 .trend-tag {
   display: inline-flex;
   align-items: center;
@@ -554,75 +552,84 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
 .flow-net span { font-size: 12.5px; color: var(--muted); }
 .flow-net b { font-size: 20px; font-weight: 700; color: var(--ink); line-height: 1.2; white-space: nowrap; }
 
-/* ---------- 统计读数卡（5 张可点击白卡） ---------- */
-.stats-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-.stat-card {
-  appearance: none;
-  -webkit-appearance: none;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 16px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
-}
-.stat-card:hover { background: var(--surface-2); border-color: var(--line-strong); box-shadow: var(--shadow-md); }
-.stat-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.stat-top { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 12px; }
-.stat-icon { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; border: 1px solid transparent; }
-.stat-go { display: inline-grid; place-items: center; color: var(--faint); transition: color .15s ease, transform .15s ease; }
-.stat-card:hover .stat-go { color: var(--brand); transform: translateX(2px); }
-.stat-label { display: block; font-size: 12.5px; font-weight: 500; color: var(--muted); letter-spacing: .2px; }
-.stat-value {
-  display: block;
-  font-family: var(--font-num);
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -.2px;
-  line-height: 1.2;
-  color: var(--kpi-color, var(--ink));
-  margin-top: 2px;
-  font-variant-numeric: tabular-nums;
-}
-.stat-value small { font-family: var(--font); font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
-.stat-foot {
+/* ---------- 工作台：待办概览 + 设备清单 + 待办队列 ---------- */
+.dayline {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  width: 100%;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.45;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+  margin-bottom: 16px;
 }
-.stat-foot strong { color: var(--ink-2); font-weight: 600; }
-.stat-foot .t-down, .stat-foot .t-up { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
-.stat-foot .t-down { color: var(--red-ink); }
-.stat-foot .t-up { color: var(--green-ink); }
+.dayline p { font-size: 14px; color: var(--ink-2); line-height: 1.5; }
+.dayline p b { font-size: 18px; font-weight: 700; color: var(--ink); margin: 0 2px; }
+.dayline .tag { height: 20px; min-width: 0; padding: 0 7px; font-size: 12px; margin-left: 2px; vertical-align: 1px; }
+.dayline .card-link { margin: 0; padding: 6px 10px; }
 
-/* ---------- 仪表盘：借还流水（Tabs + 账单卡片） + 待办提醒 ---------- */
-.board-row {
+.stats-nav { margin: -4px 0 16px; }
+.stats-nav .card-link { margin: 0; padding: 4px 8px 4px 0; }
+
+.wb-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 344px;
   gap: 24px;
   align-items: start;
-  margin-bottom: 24px;
 }
-.bills-card { padding: 24px; }
-.bills-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.wb-card { padding: 0; overflow: hidden; }
+.wb-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px 24px 16px;
+}
+.wb-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.wb-search { flex: 1 1 200px; max-width: 260px; }
+.wb-search input { height: 36px; }
+.wb-card table.data { min-width: 680px; }
+.wb-card .data thead th { padding: 10px 12px; }
+.wb-card .data tbody td { padding: 11px 12px; }
+.wb-card .data thead th:first-child, .wb-card .data tbody td:first-child { padding-left: 24px; }
+.wb-card .data thead th:last-child, .wb-card .data tbody td:last-child { padding-right: 24px; }
+.wb-card .data tbody td:nth-child(2) { white-space: nowrap; }
+.wb-foot { padding: 12px 24px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--muted); }
+.wb-empty-row td { padding: 0 !important; border-bottom: 0 !important; }
+.wb-empty { padding: 32px 16px; }
+
+.task-card { padding: 0; overflow: hidden; }
+.wb-head.task-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 20px 14px;
+  border-bottom: 1px solid var(--line-2);
+}
+.task-list { list-style: none; margin: 0; padding: 0; }
+.task {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line-2);
+}
+.task:last-child { border-bottom: 0; }
+.task .tag { align-self: flex-start; min-width: 0; height: 22px; padding: 0 7px; font-size: 11.5px; }
+.task-main { min-width: 0; }
+.task-main b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.45; }
+.task-main p { margin: 3px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.task-act { margin-top: 2px; }
+.task-act .btn { height: 30px; }
+.task-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.task-empty .ic { color: var(--green); }
+
+/* 分段标签页（设备清单、借还记录、维护保养共用） */
 .tabs {
   display: inline-flex;
   align-items: center;
@@ -655,126 +662,7 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
 .tab.active .tab-count { color: var(--brand); }
 .tab-count.danger { color: var(--red-ink) !important; }
 
-.bill-list { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.bill-list li { min-width: 0; }
-.bill {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
-}
-.bill:hover { border-color: var(--line-strong); background: var(--surface-2); box-shadow: var(--shadow-xs); }
-.bill-ico { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; flex: none; }
-.bill-ico .ic { width: 18px; height: 18px; }
-.t-red { background: var(--red-bg); color: var(--red-ink); }
-.t-green { background: var(--green-bg); color: var(--green-ink); }
-.t-indigo { background: var(--indigo-bg); color: var(--indigo); }
-.t-amber { background: var(--amber-bg); color: var(--amber-ink); }
-.t-blue { background: var(--blue-bg); color: var(--blue-ink); }
-.t-teal { background: var(--teal-bg); color: var(--teal-ink); }
-.t-violet { background: var(--violet-bg); color: var(--violet-ink); }
-.t-rose { background: var(--rose-bg); color: var(--rose-ink); }
-.t-slate { background: var(--slate-bg); color: var(--slate-ink); }
-.bill-main { min-width: 0; }
-.bill-main b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bill-main span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bill-code { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; text-align: right; }
-.bill .tag { min-width: 76px; }
-.bill-empty { padding: 32px 16px; text-align: center; border: 1px dashed var(--line-strong); border-radius: 10px; }
-.bill-empty .ic { margin: 0 auto 8px; color: var(--faint); }
-.bill-empty b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); }
-.bill-empty span { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
-.bills-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-2); }
-.bills-foot > span { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.link-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--brand-600);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.link-btn:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
-
-/* 待办提醒（右列单列卡片） */
-.reminders-card { padding: 24px; }
-.reminders-card .card-head-row { margin-bottom: 16px; }
-.reminder-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
-.reminder {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, box-shadow .15s ease;
-}
-.reminder:hover { background: var(--surface-2); border-color: var(--line-strong); box-shadow: var(--shadow-xs); }
-.reminder-icon { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; }
-.reminder.danger .reminder-icon { background: var(--red-bg); color: var(--red-ink); }
-.reminder.warn .reminder-icon { background: var(--amber-bg); color: var(--amber-ink); }
-.reminder.info .reminder-icon { background: var(--brand-50); color: var(--brand); }
-.reminder-text { flex: 1; min-width: 0; }
-.reminder-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.reminder-desc {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
-  line-height: 1.5;
-  white-space: normal;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.reminder-arrow { color: var(--faint); transition: transform .15s ease, color .15s ease; }
-.reminder:hover .reminder-arrow { transform: translateX(2px); color: var(--brand); }
-.reminder-allgood {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--green-bg);
-  border: 1px solid #CDE8D9;
-  color: var(--green-ink);
-  font-size: 13px;
-  font-weight: 500;
-}
-.reminder-more { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: center; }
-
-/* ---------- 仪表盘：设备分类分布 + 各区域设备数量 ---------- */
+/* ---------- 资产统计：设备分类分布 + 各区域设备数量 ---------- */
 .insight-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -849,10 +737,8 @@ body[data-view]:not([data-view="dashboard"]) .topbar-actions .btn.primary { disp
   height: 100%;
   border-radius: 3px;
   background: #6B7FC7;
-  animation: barGrow .6s cubic-bezier(.22, 1, .36, 1) both;
 }
 .bar-row.bar-btn:hover .bar-fill { background: #566DBA; }
-@keyframes barGrow { from { width: 0; } }
 
 .mini-empty {
   flex: 1;
@@ -1277,14 +1163,13 @@ table.data.wide { min-width: 1000px; }
    响应式
    ========================================================= */
 @media (max-width: 1279px) {
-  .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stat-card:last-child { grid-column: span 2; }
   .global-search { flex-basis: 220px; }
 }
 @media (max-width: 1180px) {
-  .overview-row, .board-row { grid-template-columns: minmax(0, 1fr); }
+  .overview-row { grid-template-columns: minmax(0, 1fr); }
   .balance-card { grid-template-columns: minmax(0, 1fr); }
   .balance-spark { padding-left: 0; padding-top: 16px; border-left: 0; border-top: 1px solid var(--line-2); }
+  .wb-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 1024px) {
   .sidebar {
@@ -1321,16 +1206,21 @@ table.data.wide { min-width: 1000px; }
   .topbar-title h1 { font-size: 18px; }
   .topbar-title p { font-size: 12px; }
   .content { padding: 16px; }
-  .overview-row, .board-row, .insight-row { gap: 16px; margin-bottom: 16px; }
-  .stats-grid { gap: 12px; margin-bottom: 16px; }
+  .overview-row, .insight-row { gap: 16px; margin-bottom: 16px; }
+  .dayline { flex-wrap: wrap; gap: 4px 12px; }
+  .wb-grid { gap: 16px; }
+  .task-card { order: -1; }
+  .wb-head { padding: 16px 16px 12px; gap: 12px; }
+  .wb-tools { justify-content: flex-start; }
+  .wb-tools .tabs { width: 100%; }
+  .wb-search { flex: 1 1 100%; max-width: none; }
+  .wb-foot { padding: 12px 16px; }
+  .wb-head.task-head { padding: 16px 16px 12px; }
   .search-box { flex-basis: 100%; max-width: none !important; margin-left: 0 !important; }
   .filter-result { margin-left: 0; }
   .form-grid { grid-template-columns: 1fr; }
-  .bills-card, .reminders-card, .card { padding: 16px; }
-  .bills-head { flex-direction: column; }
-  .bill { grid-template-columns: 36px minmax(0, 1fr) auto; padding: 12px; }
-  .bill-code { display: none; }
-  .bill .tag { min-width: 68px; }
+  .card { padding: 16px; }
+  .wb-card, .task-card { padding: 0; }
   .table-card { padding: 0; }
   .table-card .card-head { padding: 16px 16px 0; flex-wrap: wrap; }
   .table-card .filter-bar { padding: 0 16px 12px; }
@@ -1347,21 +1237,17 @@ table.data.wide { min-width: 1000px; }
   .donut-wrap { gap: 16px; }
 }
 @media (max-width: 640px) {
-  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stat-value { font-size: 26px; }
   .balance-line strong { font-size: 32px; }
-  .bills-foot { flex-wrap: wrap; }
 }
 @media (max-width: 480px) {
   .quick-add-text { display: none; }
   .topbar { padding: 0 14px; }
   .content { padding: 12px 14px 24px; }
   .card { padding: 16px; }
+  .wb-card, .task-card { padding: 0; }
   .donut-wrap { flex-direction: column; align-items: stretch; gap: 12px; }
   .donut { margin: 0 auto; }
   .donut-legend { width: 100%; }
-  .bill { grid-template-columns: 36px minmax(0, 1fr); row-gap: 8px; }
-  .bill .tag { grid-column: 2; justify-self: start; }
   .balance-meta { gap: 8px 12px; }
   .v-sep { display: none; }
   .tabs { width: 100%; }

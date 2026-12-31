@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="LabEquip 实验室设备管理平台：设备台账、借还登记、维护保养与到期提醒，一站式管理实验室仪器设备。" />
+  <meta name="description" content="LabEquip 实验室设备管理平台：设备台账、借还登记、维护保养与到期提醒。" />
   <title>LabEquip · 实验室设备管理平台</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234659A8'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="styles.css" />
@@ -28,7 +28,11 @@
           <div class="nav-label">总览</div>
           <button type="button" class="nav-item" data-view="dashboard">
             <span class="nav-ico ico-indigo"><span data-icon="dashboard" data-size="16"></span></span>
-            <span class="nav-text">仪表盘</span>
+            <span class="nav-text">工作台</span>
+          </button>
+          <button type="button" class="nav-item" data-view="stats">
+            <span class="nav-ico ico-slate"><span data-icon="chart" data-size="16"></span></span>
+            <span class="nav-text">资产统计</span>
           </button>
         </div>
 
@@ -74,8 +78,8 @@
       <header class="topbar">
         <button type="button" class="icon-btn menu-btn" id="menuBtn" aria-label="打开导航菜单"><span data-icon="menu" data-size="20"></span></button>
         <div class="topbar-title">
-          <h1 id="pageTitle">仪表盘</h1>
-          <p id="pageSubtitle">实验室设备运行总览</p>
+          <h1 id="pageTitle">工作台</h1>
+          <p id="pageSubtitle">今日待办与设备状态</p>
         </div>
         <form class="global-search" id="globalSearchForm" role="search" aria-label="全局搜索设备">
           <span data-icon="search" data-size="16"></span>
@@ -84,12 +88,13 @@
         </form>
         <div class="topbar-actions">
           <div class="date-chip"><span data-icon="calendar" data-size="16"></span><span id="todayLabel"></span></div>
-          <button type="button" class="btn primary" id="quickAddBtn"><span data-icon="plus" data-size="17"></span><span class="quick-add-text">新增设备</span></button>
+          <button type="button" class="btn primary" id="quickAddBtn"><span data-icon="plus" data-size="17"></span><span class="quick-add-text">登记借用</span></button>
         </div>
       </header>
 
       <div class="content">
-        <section class="view" id="view-dashboard" aria-label="仪表盘"></section>
+        <section class="view" id="view-dashboard" aria-label="工作台"></section>
+        <section class="view" id="view-stats" aria-label="资产统计"></section>
         <section class="view" id="view-equipment" aria-label="设备台账"></section>
         <section class="view" id="view-borrow" aria-label="借还记录"></section>
         <section class="view" id="view-maintenance" aria-label="维护保养"></section>

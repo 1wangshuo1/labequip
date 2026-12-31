@@ -1,70 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img">
-  
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f3f4f6"/><stop offset="1" stop-color="#e7e8eb"/>
-    </linearGradient>
-    <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fdfdfe"/><stop offset=".55" stop-color="#f0f1f4"/><stop offset="1" stop-color="#dfe2e7"/>
-    </linearGradient>
-    <linearGradient id="gFront2" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f6f7f9"/><stop offset="1" stop-color="#d6dae0"/>
-    </linearGradient>
-    <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebef"/>
-    </linearGradient>
-    <linearGradient id="gSide" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c9ced6"/><stop offset="1" stop-color="#aeb4be"/>
-    </linearGradient>
-    <linearGradient id="gDark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3d3f45"/><stop offset="1" stop-color="#1b1c1f"/>
-    </linearGradient>
-    <linearGradient id="gGlass" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#edf3f8" stop-opacity=".92"/><stop offset="1" stop-color="#c6d4e0" stop-opacity=".72"/>
-    </linearGradient>
-    <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#e8eaee"/><stop offset=".5" stop-color="#cfd3da"/><stop offset="1" stop-color="#e2e5e9"/>
-    </linearGradient>
-    <linearGradient id="gBottle" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset="1" stop-color="#cfd9e3" stop-opacity=".55"/>
-    </linearGradient>
-    <linearGradient id="gShelf" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d9dce1"/><stop offset="1" stop-color="#c4c8d0"/>
-    </linearGradient>
-    <radialGradient id="shadow" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#1d1d1f" stop-opacity=".28"/><stop offset=".6" stop-color="#1d1d1f" stop-opacity=".12"/><stop offset="1" stop-color="#1d1d1f" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="floor" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
+    <style>
+    .bg{fill:#eef0f3}
+    .ln{fill:none;stroke:#2f3238;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+    .ln2{fill:none;stroke:#7d838d;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+    .dim{fill:none;stroke:#c3c8d0;stroke-width:1.2;stroke-linecap:round}
+    .f1{fill:#fbfbfc;stroke:#2f3238;stroke-width:2.2;stroke-linejoin:round}
+    .f2{fill:#e7eaef;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    .dk{fill:#20242b;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    .blue{fill:#0066cc}
+    .blue-s{fill:none;stroke:#2997ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .glass{fill:#e2e9f1;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    </style>
   </defs>
-  <rect width="1200" height="900" fill="url(#bg)"/>
-  <ellipse cx="600" cy="130" rx="640" ry="220" fill="url(#floor)"/>
-  <ellipse cx="600" cy="782" rx="360" ry="46" fill="url(#shadow)"/>
+  <rect class="bg" width="1200" height="900"/>
   
-  <!-- draft shield -->
-  <rect x="372" y="228" width="456" height="356" rx="14" fill="url(#gGlass)" stroke="#9daab7" stroke-width="2" opacity=".96"/>
-  <rect x="384" y="240" width="432" height="332" rx="8" fill="none" stroke="#ffffff" stroke-width="2" opacity=".65"/>
-  <line x1="600" y1="228" x2="600" y2="584" stroke="#9daab7" stroke-width="2" opacity=".7"/>
-  <line x1="372" y1="430" x2="828" y2="430" stroke="#9daab7" stroke-width="2" opacity=".5"/>
-  <!-- glass reflections -->
-  <polygon points="396,240 458,240 412,566 384,566" fill="#ffffff" opacity=".22"/>
-  <polygon points="640,240 676,240 640,566 618,566" fill="#ffffff" opacity=".14"/>
-  <!-- weighing pan -->
-  <ellipse cx="600" cy="512" rx="86" ry="24" fill="url(#gSteel)" stroke="#00000022" stroke-width="1.5"/>
-  <ellipse cx="600" cy="504" rx="86" ry="24" fill="#eef0f3" stroke="#00000022" stroke-width="1.5"/>
-  <ellipse cx="600" cy="504" rx="58" ry="15" fill="#e2e5ea" opacity=".8"/>
-  <!-- base -->
-  <rect x="312" y="572" width="576" height="132" rx="26" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
-  <rect x="312" y="672" width="576" height="32" rx="16" fill="url(#gMetal)" opacity=".75"/>
-  <rect x="344" y="598" width="180" height="66" rx="8" fill="#1b1c1f"/>
-  <rect x="349" y="603" width="170" height="56" rx="6" fill="#2c2f35"/>
-  <rect x="354" y="608" width="61.2" height="4" rx="2" fill="#ffffff" opacity=".32"/>
-  <rect x="354" y="617" width="39.6" height="4" rx="2" fill="#0066cc" opacity=".75"/>
-  <circle cx="584" cy="632" r="22" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
-  <circle cx="584" cy="632" r="4" fill="#7e8792"/>
-  <rect x="646" y="612" width="30" height="34" rx="7" fill="#f0f1f4" stroke="#00000012" stroke-width="1.5"/><rect x="657" y="622" width="8" height="8" rx="2" fill="#0066cc"/><rect x="690" y="612" width="30" height="34" rx="7" fill="#f0f1f4" stroke="#00000012" stroke-width="1.5"/><rect x="701" y="622" width="8" height="8" rx="2" fill="#b7bdc6"/><rect x="734" y="612" width="30" height="34" rx="7" fill="#f0f1f4" stroke="#00000012" stroke-width="1.5"/><rect x="745" y="622" width="8" height="8" rx="2" fill="#b7bdc6"/><rect x="778" y="612" width="30" height="34" rx="7" fill="#f0f1f4" stroke="#00000012" stroke-width="1.5"/><rect x="789" y="622" width="8" height="8" rx="2" fill="#b7bdc6"/><rect x="822" y="612" width="30" height="34" rx="7" fill="#f0f1f4" stroke="#00000012" stroke-width="1.5"/><rect x="833" y="622" width="8" height="8" rx="2" fill="#b7bdc6"/>
-  <rect x="360" y="700" width="60" height="10" rx="4" fill="#8f96a0"/>
-  <rect x="780" y="700" width="60" height="10" rx="4" fill="#8f96a0"/>
+  <path class="dim" d="M40 56V36M30 46h20M1160 56V36M1170 46h-20M40 844v20M30 854h20M1160 844v20M1170 854h-20"/>
+  <path class="dim" d="M170 760h860"/>
+  <path class="dim" d="M220 768v-16M300 768v-8M380 768v-16M460 768v-8M540 768v-16M620 768v-8M700 768v-16M780 768v-8M860 768v-16M940 768v-8M980 768v-16"/>
 
+  <g>
+    <rect class="glass" x="456" y="236" width="288" height="374" rx="8"/>
+    <path class="ln2" d="M600 236v374"/>
+    <path class="ln2" d="M456 612h288"/>
+    <path class="ln2" d="M478 272l38-14M478 306l38-14"/>
+    <rect class="f2" x="500" y="518" width="200" height="20" rx="10"/>
+    <path class="ln" d="M516 538v28M684 538v28"/>
+    <path class="ln2" d="M600 538v52"/>
+    <rect class="f1" x="386" y="604" width="428" height="116" rx="16"/>
+    <rect class="dk" x="636" y="638" width="140" height="54" rx="4"/>
+    <path class="blue-s" d="M650 660h42M650 676h84"/>
+    <circle class="f2" cx="450" cy="654" r="14"/><circle class="ln2" cx="450" cy="654" r="5"/>
+    <path class="ln2" d="M474 668h110M474 682h72"/>
+    <path class="ln" d="M430 720v24M770 720v24"/>
+    <circle class="blue" cx="782" cy="638" r="5"/>
+    <path class="dim" d="M860 236v374M850 236h20M850 610h20"/>
+  </g>
 </svg>

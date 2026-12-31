@@ -8,7 +8,7 @@
 
 /* ---------- Tokens ---------- */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: #f5f5f7;
   --surface: #ffffff;
@@ -61,44 +61,6 @@
   --gutter: 24px;
 
   --ease: cubic-bezier(.32, .72, 0, 1);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --surface: #1d1d1f;
-    --surface-2: #2c2c2e;
-    --surface-3: #3a3a3c;
-    --surface-hover: #2c2c2e;
-
-    --text: #f5f5f7;
-    --text-2: #a1a1a6;
-    --text-3: #98989d;
-
-    --line: rgba(255, 255, 255, .14);
-    --line-soft: rgba(255, 255, 255, .08);
-    --line-strong: rgba(255, 255, 255, .30);
-
-    --accent: #2997ff;
-    --accent-hover: #4aa8ff;
-    --accent-ink: #2997ff;
-    --accent-soft: rgba(41, 151, 255, .14);
-    --focus: #2997ff;
-
-    --success: #4ad968;
-    --success-bg: rgba(48, 209, 88, .14);
-    --warning: #ffa056;
-    --warning-bg: rgba(255, 146, 48, .14);
-    --danger: #ff6165;
-    --danger-bg: rgba(255, 69, 58, .16);
-
-    --glass-bg: rgba(29, 29, 31, .78);
-    --backdrop: rgba(0, 0, 0, .64);
-
-    --shadow-card: 0 0 0 1px rgba(255, 255, 255, .06);
-    --shadow-pop: 0 16px 48px rgba(0, 0, 0, .55);
-    --shadow-header: 0 1px 0 rgba(255, 255, 255, .12);
-  }
 }
 
 /* ---------- Base ---------- */
@@ -1454,15 +1416,3 @@ dialog[open] .drawer-card { animation: dialogFade .18s var(--ease) both; }
 .schedule-empty .icon { color: var(--success); }
 .ledger-panel .input.invalid { border-color: var(--danger); }
 h1:focus, h2:focus, main:focus { outline: none; }
-
-@media (prefers-color-scheme: dark) {
-  .btn-primary { background: var(--text); color: #000000; }
-  .btn-primary:hover { background: #ffffff; }
-  .btn-danger { color: #000000; }
-  .btn-secondary { background: var(--surface-2); border-color: var(--line-strong); }
-  .btn-ghost:hover { background: var(--surface-2); }
-  .img-media img, .detail-media img, .equipment-card-media img, .device-tile-media img,
-  .borrow-thumb img, .summary-thumb img, .drawer-media img, .hero-media img { filter: brightness(.82) contrast(.97); }
-  .segmented a[aria-current="page"], .segmented a[aria-pressed="true"], .segmented button[aria-pressed="true"] { background: var(--surface-3); box-shadow: none; }
-  .select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
-}

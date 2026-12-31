@@ -1,78 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img">
-  
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f3f4f6"/><stop offset="1" stop-color="#e7e8eb"/>
-    </linearGradient>
-    <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fdfdfe"/><stop offset=".55" stop-color="#f0f1f4"/><stop offset="1" stop-color="#dfe2e7"/>
-    </linearGradient>
-    <linearGradient id="gFront2" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f6f7f9"/><stop offset="1" stop-color="#d6dae0"/>
-    </linearGradient>
-    <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebef"/>
-    </linearGradient>
-    <linearGradient id="gSide" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#c9ced6"/><stop offset="1" stop-color="#aeb4be"/>
-    </linearGradient>
-    <linearGradient id="gDark" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3d3f45"/><stop offset="1" stop-color="#1b1c1f"/>
-    </linearGradient>
-    <linearGradient id="gGlass" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#edf3f8" stop-opacity=".92"/><stop offset="1" stop-color="#c6d4e0" stop-opacity=".72"/>
-    </linearGradient>
-    <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#e8eaee"/><stop offset=".5" stop-color="#cfd3da"/><stop offset="1" stop-color="#e2e5e9"/>
-    </linearGradient>
-    <linearGradient id="gBottle" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset="1" stop-color="#cfd9e3" stop-opacity=".55"/>
-    </linearGradient>
-    <linearGradient id="gShelf" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d9dce1"/><stop offset="1" stop-color="#c4c8d0"/>
-    </linearGradient>
-    <radialGradient id="shadow" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#1d1d1f" stop-opacity=".28"/><stop offset=".6" stop-color="#1d1d1f" stop-opacity=".12"/><stop offset="1" stop-color="#1d1d1f" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="floor" cx=".5" cy=".5" r=".5">
-      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
+    <style>
+    .bg{fill:#eef0f3}
+    .ln{fill:none;stroke:#2f3238;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+    .ln2{fill:none;stroke:#7d838d;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+    .dim{fill:none;stroke:#c3c8d0;stroke-width:1.2;stroke-linecap:round}
+    .f1{fill:#fbfbfc;stroke:#2f3238;stroke-width:2.2;stroke-linejoin:round}
+    .f2{fill:#e7eaef;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    .dk{fill:#20242b;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    .blue{fill:#0066cc}
+    .blue-s{fill:none;stroke:#2997ff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .glass{fill:#e2e9f1;stroke:#7d838d;stroke-width:1.5;stroke-linejoin:round}
+    </style>
   </defs>
-  <rect width="1200" height="900" fill="url(#bg)"/>
-  <ellipse cx="600" cy="130" rx="640" ry="220" fill="url(#floor)"/>
-  <ellipse cx="600" cy="782" rx="360" ry="46" fill="url(#shadow)"/>
+  <rect class="bg" width="1200" height="900"/>
   
-  <!-- stand -->
-  <rect x="292" y="614" width="616" height="26" rx="8" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
-  <rect x="322" y="640" width="36" height="120" rx="8" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
-  <rect x="842" y="640" width="36" height="120" rx="8" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
-  <rect x="340" y="700" width="520" height="14" rx="6" fill="#b9bec7" opacity=".7"/>
-  <!-- main housing -->
-  <rect x="250" y="164" width="700" height="470" rx="22" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
-  <!-- top fascia -->
-  <rect x="250" y="164" width="700" height="86" rx="22" fill="#f7f8fa"/>
-  <line x1="250" y1="250" x2="950" y2="250" stroke="#00000012" stroke-width="1.5"/>
-  <rect x="292" y="190" width="240" height="32" rx="8" fill="#eceef2" stroke="#00000012" stroke-width="1.5"/>
-  <circle cx="318" cy="206" r="6" fill="#0066cc"/>
-  <rect x="340" y="201" width="150" height="10" rx="5" fill="#c3c8d0"/>
-  <rect x="720" y="190" width="160" height="32" rx="8" fill="#1e2024"/>
-  <rect x="736" y="202" width="64" height="7" rx="3.5" fill="#ffffff" opacity=".45"/>
-  <rect x="814" y="202" width="34" height="7" rx="3.5" fill="#0066cc" opacity=".8"/>
-  <!-- work chamber -->
-  <rect x="282" y="268" width="636" height="332" rx="12" fill="#dfe6ec" stroke="#a9b4c0" stroke-width="2"/>
-  <rect x="298" y="284" width="604" height="300" rx="8" fill="#e8edf2"/>
-  <!-- interior back wall -->
-  <rect x="330" y="308" width="540" height="220" rx="6" fill="#d8e0e8"/>
-  <line x1="410" y1="308" x2="410" y2="528" stroke="#c2ccd6" stroke-width="3"/>
-  <line x1="790" y1="308" x2="790" y2="528" stroke="#c2ccd6" stroke-width="3"/>
-  <!-- work surface -->
-  <polygon points="282,548 918,548 950,590 250,590" fill="url(#gSteel)" stroke="#00000022" stroke-width="1.5"/>
-  <!-- glass sash -->
-  <rect x="282" y="268" width="636" height="282" rx="10" fill="url(#gGlass)" opacity=".72" stroke="#a9b4c0" stroke-width="2"/>
-  <polygon points="312,268 380,268 330,550 282,550" fill="#ffffff" opacity=".24"/>
-  <polygon points="482,268 520,268 470,550 432,550" fill="#ffffff" opacity=".16"/>
-  <!-- front lip -->
-  <rect x="250" y="590" width="700" height="44" rx="12" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.5"/>
-  <rect x="330" y="606" width="540" height="10" rx="5" fill="#c2c7cf"/>
+  <path class="dim" d="M40 56V36M30 46h20M1160 56V36M1170 46h-20M40 844v20M30 854h20M1160 844v20M1170 854h-20"/>
+  <path class="dim" d="M170 760h860"/>
+  <path class="dim" d="M220 768v-16M300 768v-8M380 768v-16M460 768v-8M540 768v-16M620 768v-8M700 768v-16M780 768v-8M860 768v-16M940 768v-8M980 768v-16"/>
 
+  <g>
+    <rect class="f1" x="258" y="226" width="684" height="498" rx="16"/>
+    <rect class="f2" x="232" y="178" width="736" height="44" rx="8"/>
+    <path class="ln2" d="M282 190h636M282 204h636M282 218h636"/>
+    <rect class="glass" x="300" y="356" width="600" height="252" rx="4"/>
+    <path class="ln2" d="M336 388l52-18M336 430l84-28M584 388l60-20M584 430l92-30"/>
+    <rect class="f2" x="538" y="592" width="124" height="12" rx="6"/>
+    <path class="ln2" d="M300 608h600M326 620h548"/>
+    <rect class="dk" x="674" y="270" width="164" height="44" rx="4"/>
+    <path class="blue-s" d="M688 286h44M688 298h92"/>
+    <circle class="blue" cx="808" cy="292" r="4"/>
+    <path class="ln2" d="M318 280h132M318 296h84"/>
+    <path class="ln2" d="M322 628v32M878 628v32"/>
+    <path class="ln" d="M302 724h596"/>
+    <path class="ln2" d="M326 724v24M874 724v24"/>
+  </g>
 </svg>

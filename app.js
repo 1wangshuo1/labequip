@@ -380,6 +380,20 @@
     const s = BOOKING_STATUS[key] || BOOKING_STATUS.cancelled;
     return `<span class="status ${s.cls}${small ? ' status-sm' : ''}">${icon(s.icon, small ? 15 : 16)}<span>${s.label}</span></span>`;
   }
+  function equipmentCounts() {
+    const counts = { available: 0, borrowed: 0, maintenance: 0 };
+    state.data.equipment.forEach((e) => { counts[equipmentStatus(e).key] += 1; });
+    return { total: state.data.equipment.length, ...counts };
+  }
+  function equipmentSummaryLine() {
+    const c = equipmentCounts();
+    return `在册 ${c.total} 台 · 可借 ${c.available} 台 · 已借出 ${c.borrowed} 台 · 维护中 ${c.maintenance} 台`;
+  }
+  function catalogCountText(list, total, hasFilter) {
+    if (!hasFilter) return '按可借优先排列';
+    const available = list.filter((e) => equipmentStatus(e).key === 'available').length;
+    return `显示 ${list.length} 台，其中可借 ${available} 台`;
+  }
   function roundBookableSlot(d) {
     const dt = new Date(d);
     const mins = dt.getMinutes();
@@ -393,14 +407,26 @@
   function earliestText(eq) {
     const st = equipmentStatus(eq);
     if (st.key === 'maintenance') return '恢复时间待确认';
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const when = (d) => {
+      if (!d) return '现在可借';
+      const dd = new Date(d);
+      dd.setHours(0, 0, 0, 0);
+      const diff = Math.round((dd - today) / 86400000);
+      const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      if (diff === 0) return `最早今天 ${hm}`;
+      if (diff === 1) return `最早明天 ${hm}`;
+      return `最早 ${dd.getMonth() + 1}月${dd.getDate()}日 ${hm}`;
+    };
     if (st.key === 'borrowed') {
       const b = currentBorrow(eq.id);
       const end = b ? parseLocal(b.end) : null;
       if (!end || end.getTime() < Date.now()) return '借用逾期，归还后可借';
-      const slot = roundBookableSlot(end);
-      return `最早可借 ${formatDateTimeCN(dtInput(slot))}`;
+      return when(roundBookableSlot(end));
     }
-    return '现在可借';
+    const def = defaultAvailableRange(eq);
+    return when(parseLocal(`${def.startDate}T${def.startTime}`));
   }
 
   function validateSlot(eq, startStr, endStr, opts = {}) {
@@ -600,12 +626,12 @@
   }
 
   function openMobileMenu() {
+    const isAdmin = getIdentity() && getIdentity().role === 'admin';
     const body = `<div class="mobile-menu-list">
       <a href="#/equipment">设备目录 ${icon('chevronRight', 18)}</a>
       <a href="#/" data-scroll="how">借用流程 ${icon('chevronRight', 18)}</a>
       <a href="#/borrowings">我的借用 ${icon('chevronRight', 18)}</a>
-      <a href="#/admin">管理端 ${icon('chevronRight', 18)}</a>
-      <a href="#/equipment">浏览设备 ${icon('chevronRight', 18)}</a>
+      ${isAdmin ? `<a href="#/admin">管理端 ${icon('chevronRight', 18)}</a>` : ''}
     </div>`;
     openDialog({ title: '导航', size: 'sm', body, actions: '', onMount(dlg) { const first = dlg.querySelector('.mobile-menu-list a'); if (first) first.focus(); } });
   }
@@ -662,55 +688,65 @@
   function equipTileHTML(e, feature = false) {
     const st = equipmentStatus(e);
     return `<a class="device-tile${feature ? ' device-tile-feature' : ''}" href="#/equipment/${encodeURIComponent(e.id)}">
-      <div class="device-tile-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）设备图" ${feature ? 'fetchpriority="low"' : 'loading="lazy"'}></div>
+      <div class="device-tile-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）技术示意图" ${feature ? 'fetchpriority="low"' : 'loading="lazy"'}></div>
       <div class="device-tile-body">
-        <h3 class="device-tile-title">${esc(e.name)}</h3>
-        <p class="device-tile-model">${esc(e.model)}</p>
+        <div class="device-tile-heading">
+          <h3 class="device-tile-title">${esc(e.name)}</h3>
+          <p class="device-tile-model">${esc(e.model)}</p>
+        </div>
         <div class="device-tile-meta">
-          ${equipStatusHTML(st.key, true)}
+          <span class="device-tile-status">${equipStatusHTML(st.key, true)}<span class="device-tile-earliest">${esc(earliestText(e))}</span></span>
           <span class="device-tile-loc">${icon('mapPin', 15)}<span>${esc(e.location)}</span></span>
-          <span class="device-tile-earliest">${esc(earliestText(e))}</span>
+        </div>
+        <div class="device-tile-foot">
+          <span class="asset-plate">${esc(e.id)}</span>
+          <span class="device-tile-cta">${st.key === 'available' ? '查看并预约' : '查看设备'}${icon('chevronRight', 16)}</span>
         </div>
       </div>
     </a>`;
   }
 
   function viewHome() {
-    const featured = ['SB-1001', 'SB-1007', 'SB-1009'].map(findEquipment).filter(Boolean);
+    const featured = ['SB-1001', 'SB-1007', 'SB-1009', 'SB-1005'].map(findEquipment).filter(Boolean);
     const main = featured[0];
     const side = featured.slice(1);
-    return `<div class="home">
+    const counts = equipmentCounts();
+    return `<div class="home home-v2">
       <section class="hero" aria-labelledby="heroTitle">
         <div class="hero-inner">
           <div class="hero-copy">
-            <h1 id="heroTitle">借一台设备，<br>做完这次实验</h1>
-            <p class="hero-lede">查看实验室仪器的位置、状态与未来 14 天档期，提交预约，审核通过后到指定实验室取用。</p>
+            <h1 id="heroTitle">借一台设备，<br>做完这次实验。</h1>
+            <p class="hero-lede">${counts.total} 台实验室设备，当前 ${counts.available} 台可借。查看位置、状态与未来 14 天档期，提交预约，审核通过后到指定实验室取用。</p>
             <div class="hero-actions">
               <a class="btn btn-primary btn-lg" href="#/equipment">浏览设备</a>
               <a class="btn btn-secondary btn-lg" href="#/" data-scroll="how">查看借用流程</a>
             </div>
+            <dl class="hero-specs">
+              <div><dt>在册设备</dt><dd>${counts.total} 台</dd></div>
+              <div><dt>当前可借</dt><dd>${counts.available} 台</dd></div>
+              <div><dt>开放档期</dt><dd>14 天</dd></div>
+            </dl>
           </div>
           <figure class="hero-media">
-            <img src="assets/img/hero.svg" width="1600" height="900" alt="实验室台面上的一台高效液相色谱仪" fetchpriority="high">
+            <img src="assets/img/hero.svg" width="1600" height="900" alt="高效液相色谱仪技术示意图" fetchpriority="high">
           </figure>
         </div>
       </section>
 
-      <section class="section surface" id="how" aria-labelledby="howTitle">
+      <section class="section how-section" id="how" aria-labelledby="howTitle">
         <div class="container">
           <div class="section-head">
             <h2 class="section-title" id="howTitle">借用流程</h2>
-            <p class="section-lede">从查看档期到归还，三步完成。</p>
           </div>
           <ol class="steps">
-            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">1</span><h3>选设备与时间</h3><p>在设备目录查看位置、状态与未来 14 天档期，选定取用和归还时间。</p></div></li>
-            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">2</span><h3>提交预约</h3><p>填写使用人与用途并核对摘要；管理员审核通过后，状态变为「待取用」。</p></div></li>
-            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">3</span><h3>取用与归还</h3><p>到设备所在实验室登记取用，用毕后在「我的借用」登记归还。</p></div></li>
+            <li class="step"><span class="step-no" aria-hidden="true">01</span><h3>选设备与时间</h3><p>在目录里按分类、位置或可借状态筛选，查看未来 14 天档期。</p></li>
+            <li class="step"><span class="step-no" aria-hidden="true">02</span><h3>提交预约</h3><p>填写使用人与用途；管理员审核通过后，状态变为「待取用」。</p></li>
+            <li class="step"><span class="step-no" aria-hidden="true">03</span><h3>取用与归还</h3><p>到设备所在实验室登记取用，用毕后在「我的借用」登记归还。</p></li>
           </ol>
         </div>
       </section>
 
-      <section class="section" id="featured" aria-labelledby="featuredTitle">
+      <section class="section featured-section" id="featured" aria-labelledby="featuredTitle">
         <div class="container">
           <div class="section-head-row">
             <div class="section-head"><h2 class="section-title" id="featuredTitle">精选设备</h2></div>
@@ -723,17 +759,17 @@
         </div>
       </section>
 
-      <section class="section surface" id="trust" aria-labelledby="trustTitle">
+      <section class="section trust-section" id="trust" aria-labelledby="trustTitle">
         <div class="container">
           <div class="trust-grid">
-            <div>
+            <div class="trust-intro">
               <h2 class="section-title" id="trustTitle">借得明白，还得清楚</h2>
               <p class="section-lede">每台设备都有可核对的资产编号、位置和负责人；预约、审核、取用与归还记录保存在同一处。</p>
             </div>
             <div class="trust-points">
-              <div class="trust-point">${icon('clipboard', 22)}<div><strong>资产编号统一</strong><span>同一台设备在目录、详情、预约摘要和借用记录中使用同一个编号。</span></div></div>
-              <div class="trust-point">${icon('calendar', 22)}<div><strong>先看档期再提交</strong><span>提交前可看到已占用时段，时间冲突会当场提示，不会产生重复预约。</span></div></div>
-              <div class="trust-point">${icon('shield', 22)}<div><strong>数据留在本机</strong><span>演示环境的预约与借用记录保存在当前浏览器，不连接真实账户或支付。</span></div></div>
+              <div class="trust-point"><strong>同一资产编号</strong><span>同一台设备在目录、详情、预约摘要和借用记录中使用同一个编号。</span></div>
+              <div class="trust-point"><strong>先看档期再提交</strong><span>提交前可看到已占用时段，时间冲突会当场提示，不会产生重复预约。</span></div>
+              <div class="trust-point"><strong>演示数据留在本机</strong><span>演示环境的预约与借用记录保存在当前浏览器，不连接真实账户或支付。</span></div>
             </div>
           </div>
           <div class="rules-block" id="rules">
@@ -781,24 +817,19 @@
     });
   }
 
-  function equipmentCardHTML(e) {
+  function equipmentRowHTML(e) {
     const st = equipmentStatus(e);
-    return `<a class="equipment-card" href="#/equipment/${encodeURIComponent(e.id)}">
-      <div class="equipment-card-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）设备图" loading="lazy"></div>
-      <div class="equipment-card-body">
-        <h2 class="equipment-card-title">${esc(e.name)}</h2>
-        <p class="equipment-card-model">${esc(e.model)}</p>
-        <div class="equipment-card-status-row">
-          ${equipStatusHTML(st.key, true)}
-          <span class="equipment-card-earliest">${esc(earliestText(e))}</span>
-        </div>
-        <p class="equipment-card-loc">${icon('mapPin', 15)}<span>${esc(e.location)}</span></p>
-        <div class="equipment-card-foot">
-          <span class="asset-plate">${esc(e.id)}</span>
-          ${icon('chevronRight', 18, 'equipment-card-arrow')}
-        </div>
-      </div>
-    </a>`;
+    return `<li class="eq-list-item"><a class="eq-row" href="#/equipment/${encodeURIComponent(e.id)}">
+      <span class="eq-row-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）技术示意图" loading="lazy"></span>
+      <span class="eq-row-main">
+        <h2 class="eq-row-name">${esc(e.name)}</h2>
+        <span class="eq-row-model">${esc(e.model)}</span>
+      </span>
+      <span class="eq-row-status">${equipStatusHTML(st.key, true)}<span class="eq-row-sub">${esc(earliestText(e))}</span></span>
+      <span class="eq-row-loc">${icon('mapPin', 15)}<span>${esc(e.location)}</span></span>
+      <span class="eq-row-plate"><span class="asset-plate">${esc(e.id)}</span></span>
+      <span class="eq-row-cta">${st.key === 'available' ? '查看并预约' : '查看设备'}${icon('chevronRight', 16)}</span>
+    </a></li>`;
   }
 
   function catalogResultsHTML() {
@@ -807,23 +838,25 @@
       return `<div class="state-block">
         <div class="state-icon">${icon('search', 30)}</div>
         <h2>没有符合条件的设备</h2>
-        <p>调整搜索词或筛选条件，或清除筛选查看全部设备。</p>
+        <p>调整搜索词或筛选条件。</p>
         <div class="state-actions"><button type="button" class="btn btn-primary" data-action="catalog-clear">清除筛选</button></div>
       </div>`;
     }
-    return `<div class="equipment-grid">${list.map(equipmentCardHTML).join('')}</div>`;
+    return `<div class="eq-list-head" aria-hidden="true">
+        <span></span><span>设备</span><span>状态与可借时间</span><span>位置</span><span>资产编号</span><span>操作</span>
+      </div>
+      <ul class="equipment-list">${list.map(equipmentRowHTML).join('')}</ul>`;
   }
 
   function skeletonCardsHTML() {
-    return `<div class="equipment-grid" aria-hidden="true">${Array.from({ length: 6 }).map(() => `
-      <div class="equipment-card skeleton-card">
-        <div class="equipment-card-media"></div>
-        <div class="equipment-card-body">
-          <div class="skeleton-line title"></div>
-          <div class="skeleton-line medium"></div>
-          <div class="skeleton-line short"></div>
-          <div class="skeleton-line short"></div>
-        </div>
+    return `<div class="eq-list-skeleton" aria-hidden="true">${Array.from({ length: 6 }).map(() => `
+      <div class="eq-row eq-row-skeleton">
+        <span class="eq-skel-media"></span>
+        <span class="eq-skel-main"><span class="skeleton-line title"></span><span class="skeleton-line short"></span></span>
+        <span class="eq-skel-status"><span class="skeleton-line medium"></span><span class="skeleton-line short"></span></span>
+        <span class="eq-skel-loc"><span class="skeleton-line medium"></span></span>
+        <span class="eq-skel-plate"><span class="skeleton-line short"></span></span>
+        <span class="eq-skel-cta"></span>
       </div>`).join('')}</div><p class="sr-only" role="status">正在加载设备…</p>`;
   }
 
@@ -839,46 +872,32 @@
     const hasFilter = !!(f.q.trim() || f.category || f.location || f.availability !== 'all');
     const total = state.data.equipment.length;
     const list = filteredEquipment();
-    return `<div class="catalog-toolbar">
-        <div class="filter-grid">
-          <div class="field filter-search">
-            <label class="field-label" for="catalogSearch">搜索设备</label>
-            <div class="search-wrap">
-              <span class="search-icon">${icon('search', 17)}</span>
-              <input class="input" id="catalogSearch" name="q" type="search" placeholder="搜索名称、型号或资产编号…" autocomplete="off" value="${esc(f.q)}">
-            </div>
+    return `<div class="catalog-tools">
+        <div class="catalog-toolbar-v2" role="search">
+          <div class="search-wrap catalog-search">
+            <span class="search-icon">${icon('search', 17)}</span>
+            <input class="input" id="catalogSearch" name="q" type="search" aria-label="搜索设备" placeholder="搜索名称、型号或编号…" autocomplete="off" value="${esc(f.q)}">
           </div>
-          <div class="field">
-            <label class="field-label" for="catalogCategory">分类</label>
-            <select class="select" id="catalogCategory" name="category">${selectOptionsHTML(categories, f.category, '全部分类')}</select>
+          <select class="select" id="catalogCategory" name="category" aria-label="分类">${selectOptionsHTML(categories, f.category, '全部分类')}</select>
+          <select class="select" id="catalogLocation" name="location" aria-label="位置">${selectOptionsHTML(locations, f.location, '全部位置')}</select>
+          <div class="segmented catalog-seg" role="group" aria-label="可借状态">
+            ${[['all', '全部'], ['available', '可借'], ['borrowed', '已借出'], ['maintenance', '维护中']].map(([k, label]) => `<button type="button" data-action="catalog-availability" data-availability="${k}" aria-pressed="${f.availability === k}">${label}</button>`).join('')}
           </div>
-          <div class="field">
-            <label class="field-label" for="catalogLocation">位置</label>
-            <select class="select" id="catalogLocation" name="location">${selectOptionsHTML(locations, f.location, '全部位置')}</select>
-          </div>
-          <div class="field filter-availability">
-            <span class="field-label" id="availLabel">可借状态</span>
-            <div class="segmented" role="group" aria-labelledby="availLabel">
-              ${[['all', '全部'], ['available', '可借'], ['borrowed', '已借出'], ['maintenance', '维护中']].map(([k, label]) => `<button type="button" data-action="catalog-availability" data-availability="${k}" aria-pressed="${f.availability === k}">${label}</button>`).join('')}
-            </div>
-          </div>
-        </div>
-        <div class="catalog-meta">
-          <p class="result-count" id="catalogCount" role="status" aria-live="polite">${hasFilter ? `找到 ${list.length} 台设备 · 共 ${total} 台` : `共 ${total} 台设备`}</p>
           <button type="button" class="clear-filters" id="catalogClear" data-action="catalog-clear"${hasFilter ? '' : ' hidden'}>${icon('x', 15)}清除筛选</button>
         </div>
-      </div>
-      <div id="catalogResults">${catalogResultsHTML()}</div>`;
+        <div class="catalog-meta">
+          <p class="result-count" id="catalogCount" role="status" aria-live="polite">${esc(catalogCountText(list, total, hasFilter))}</p>
+        </div>
+        <div id="catalogResults">${catalogResultsHTML()}</div>
+      </div>`;
   }
 
   function viewEquipment() {
     return `<div class="page catalog-page">
       <div class="container">
-        <div class="page-head">
-          <div>
-            <h1 class="page-title">设备目录</h1>
-            <p class="page-lede">查看实验室现有设备的位置、状态与最早可借时间。</p>
-          </div>
+        <div class="catalog-head">
+          <h1 class="page-title">设备目录</h1>
+          <p class="catalog-summary">${esc(equipmentSummaryLine())}</p>
         </div>
         <div id="catalogBody">${catalogBodyHTML()}</div>
       </div>
@@ -906,7 +925,7 @@
     const total = state.data.equipment.length;
     const hasFilter = !!(f.q.trim() || f.category || f.location || f.availability !== 'all');
     const count = document.getElementById('catalogCount');
-    if (count) count.textContent = hasFilter ? `找到 ${list.length} 台设备 · 共 ${total} 台` : `共 ${total} 台设备`;
+    if (count) count.textContent = catalogCountText(list, total, hasFilter);
     const clear = document.getElementById('catalogClear');
     if (clear) clear.hidden = !hasFilter;
     document.querySelectorAll('[data-action="catalog-availability"]').forEach((btn) => {
@@ -1078,7 +1097,6 @@
     const def = detailDefaults(eq, route.params);
     const disabledAttr = isMaint ? ' disabled' : '';
     const specHTML = [
-      ['资产编号', `<span class="asset-plate">${esc(eq.id)}</span>`],
       ['分类', esc(eq.category)],
       ['存放位置', esc(eq.location)],
       ['负责人', esc(eq.owner)],
@@ -1091,22 +1109,22 @@
       <div class="container">
         <a class="back-link" href="#/equipment">${icon('arrowLeft', 16)}设备目录</a>
         <div class="detail-grid" data-equipment-id="${esc(eq.id)}">
-          <div class="detail-head">
-            <figure class="detail-media"><img src="${esc(eq.image)}" width="1200" height="900" alt="${esc(eq.name)}（${esc(eq.model)}）设备图"></figure>
-            <div class="detail-head-body">
-              <div class="detail-status-row">${equipStatusHTML(st.key)}<span class="asset-plate">${esc(eq.id)}</span></div>
-              <h1 class="detail-title">${esc(eq.name)}</h1>
-              <p class="detail-model">${esc(eq.model)}</p>
-              <p class="detail-loc">${icon('mapPin', 16)}<span>${esc(eq.location)} · 负责人 ${esc(eq.owner)}</span></p>
-            </div>
-          </div>
+          <header class="detail-head">
+            <div class="detail-status-row">${equipStatusHTML(st.key)}<span class="asset-plate">${esc(eq.id)}</span></div>
+            <h1 class="detail-title">${esc(eq.name)}</h1>
+            <p class="detail-model">${esc(eq.model)}</p>
+            <p class="detail-loc">${icon('mapPin', 16)}<span>${esc(eq.location)} · 负责人 ${esc(eq.owner)}</span></p>
+          </header>
+
+          <figure class="detail-media">
+            <img src="${esc(eq.image)}" width="1200" height="900" alt="${esc(eq.name)}（${esc(eq.model)}）技术示意图">
+          </figure>
 
           <aside class="booking-panel" aria-labelledby="panelTitle">
             <div class="booking-panel-head">
               <h2 id="panelTitle">预约借用</h2>
               ${equipStatusHTML(st.key, true)}
             </div>
-            <p class="asset-line">资产编号 <span class="asset-plate">${esc(eq.id)}</span></p>
             <div class="panel-form">
               <div class="field">
                 <label class="field-label" for="panelStartDate">取用日期</label>
@@ -1145,7 +1163,7 @@
               </div>
               <div class="timeline" role="group" aria-label="未来 14 天档期，可左右滑动查看">${timelineHTML(eq)}</div>
               <div class="schedule-summary">${scheduleSummaryHTML(eq)}</div>
-              <p class="note-line">档期按自然日显示；点击「可借」日期会填入 09:00–18:00，具体时段以预约时的冲突校验为准。</p>
+              <p class="note-line">点选可借日期会填入 09:00–18:00；提交时会再次校验时间冲突。</p>
             </section>
 
             <section class="detail-section" aria-labelledby="rulesTitle">
@@ -1310,16 +1328,12 @@
       <div class="container">
         <a class="back-link" href="#/equipment/${encodeURIComponent(eq.id)}">${icon('arrowLeft', 16)}返回设备详情</a>
         <div class="page-head">
-          <div>
-            <h1 class="page-title">预约确认</h1>
-            <p class="page-lede">${esc(eq.name)} · 取用前请确认时间与使用信息。</p>
-          </div>
+          <div><h1 class="page-title">预约确认</h1></div>
         </div>
         <div class="booking-grid">
           <div class="booking-main">
             <section class="form-section" aria-labelledby="bkTimeTitle">
               <h2 id="bkTimeTitle">取用与归还时间</h2>
-              <p class="form-section-lede">档期开放未来 14 天；归还时间需晚于取用时间。</p>
               <div class="form-fields two-col">
                 <div class="field">
                   <label class="field-label" for="bkStartDate">取用日期</label>
@@ -1344,7 +1358,7 @@
                 <div class="field">
                   <label class="field-label" for="bkBorrower">使用人</label>
                   <input class="input" type="text" id="bkBorrower" name="borrower" autocomplete="name" value="${esc(identity.name)}" readonly aria-readonly="true">
-                  <span class="field-hint">使用人取自当前演示身份；可在右上角切换身份。</span>
+                  <span class="field-hint">取自当前演示身份；可在右上角切换。</span>
                 </div>
                 <div class="field">
                   <label class="field-label" for="bkDepartment">所属院系或课题组<span class="req">（必填）</span></label>
@@ -1685,7 +1699,6 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">我的借用</h1>
-          <p class="page-lede">查看预约状态、取用时间与归还记录。</p>
         </div>
         ${identity && identity.role === 'borrower' ? `<div class="identity-inline">${icon('user', 16)}<span>${esc(identity.name)} · ${esc(identity.department)}</span><button type="button" class="btn btn-ghost btn-sm" data-action="open-identity">切换身份</button></div>` : ''}
       </div>`;
@@ -1730,8 +1743,7 @@
   }
 
   function adminSummaryLine() {
-    const counts = { available: 0, borrowed: 0, maintenance: 0 };
-    state.data.equipment.forEach((e) => { counts[equipmentStatus(e).key] += 1; });
+    const counts = equipmentCounts();
     return `可借 ${counts.available} 台 · 已借出 ${counts.borrowed} 台 · 维护中 ${counts.maintenance} 台`;
   }
 
@@ -1905,7 +1917,7 @@
     if (!identity || identity.role !== 'admin') {
       const isBorrower = identity && identity.role === 'borrower';
       return `<div class="page admin-page"><div class="container">
-        <div class="page-head"><div><h1 class="page-title">管理端</h1><p class="page-lede">审核预约、登记取用与归还，管理设备状态与维护。</p></div></div>
+        <div class="page-head"><div><h1 class="page-title">管理端</h1></div></div>
         <div class="gate-panel">
           <span class="state-icon">${icon('shield', 24)}</span>
           <h2>管理端仅对设备管理员开放</h2>
@@ -1931,7 +1943,6 @@
       <div class="admin-head">
         <div>
           <h1 class="page-title">管理端</h1>
-          <p class="page-lede">审核预约、登记取用与归还，管理设备状态与维护。</p>
         </div>
         <p class="admin-summary">${esc(adminSummaryLine())}</p>
       </div>
@@ -2219,6 +2230,7 @@
   function handleGenericIdentityPick(key) {
     setIdentity(key);
     closeDialog();
+    updateNav(state.route);
     const routeName = state.route.name;
     if (['admin', 'borrowings', 'book'].includes(routeName)) {
       renderCurrent({ preserveScroll: true, focusMain: false, keepSuccess: routeName === 'book' && !!state.bookingSuccess });
@@ -2326,6 +2338,9 @@
 
   function updateNav(route) {
     const map = { equipment: 'equipment', detail: 'equipment', book: 'equipment', borrowings: 'borrowings', admin: 'admin' };
+    const identity = getIdentity();
+    const isAdmin = identity && identity.role === 'admin';
+    document.querySelectorAll('[data-nav="admin"]').forEach((a) => { a.hidden = !isAdmin; });
     document.querySelectorAll('.site-nav a[data-nav]').forEach((a) => {
       if (map[route.name] === a.dataset.nav) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');

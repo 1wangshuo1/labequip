@@ -1,2102 +1,2474 @@
 /* =========================================================
-   LabEquip · 实验室设备管理平台
-   纯前端实现（原生 JS，无外部依赖），数据保存在 localStorage
+   LabEquip · 实验室设备共享与借用平台
+   纯前端静态站（无外部依赖），数据保存在 localStorage
    ========================================================= */
 (() => {
   'use strict';
 
   /* ========================================================
-     一、常量
+     一、常量与工具
      ======================================================== */
-  const STORAGE_KEY = 'lab-equip-mgmt-v1';
+  const STORAGE_KEY = 'labequip-booking-v2';
+  const IDENTITY_KEY = 'labequip-identity-v2';
 
-  const CATEGORIES = ['分析仪器', '通用设备', '计量器具', '计算机类', '安全防护', '其他'];
-  const CATEGORY_COLORS = {
-    '分析仪器': '#4F7FB8',
-    '通用设备': '#3E9488',
-    '计量器具': '#B58A4A',
-    '计算机类': '#6A6FC0',
-    '安全防护': '#B25E79',
-    '其他': '#94A0B3',
-  };
-
-  const EQ_STATUS = {
-    available: { label: '空闲可用', cls: 'ok' },
-    borrowed: { label: '借出中', cls: 'info' },
-    maintenance: { label: '维修保养', cls: 'warn' },
-    retired: { label: '已停用', cls: 'muted' },
-  };
-
-  const MAINT_TYPES = ['校准', '保养', '维修'];
-  const MAINT_TYPE_CLS = { '校准': 'info', '保养': 'teal', '维修': 'rose' };
-  const MAINT_STATUS = {
-    planned: { label: '计划中', cls: 'violet' },
-    ongoing: { label: '进行中', cls: 'warn' },
-    done: { label: '已完成', cls: 'ok' },
-  };
-
-  const VIEW_META = {
-    dashboard: { title: '工作台', sub: '今日待办与设备状态' },
-    stats: { title: '资产统计', sub: '资产总值、借还流转与设备分布' },
-    equipment: { title: '设备台账', sub: '设备档案与当前状态' },
-    borrow: { title: '借还记录', sub: '登记借用、归还与逾期跟踪' },
-    maintenance: { title: '维护保养', sub: '校准、保养与维修工单' },
-  };
-
+  const CATEGORIES = ['分析仪器', '通用设备', '计量器具', '安全防护'];
   const DEPARTMENTS = ['化学化工学院', '生命科学学院', '材料学院', '环境学院', '物理学院', '信息中心'];
   const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
-  /* ========================================================
-     二、通用工具
-     ======================================================== */
-  const pad2 = n => String(n).padStart(2, '0');
-  const toISO = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const todayStr = () => toISO(new Date());
+  const IDENTITIES = {
+    lin: { id: 'u-lin', role: 'borrower', name: '林晓', department: '化学化工学院', roleLabel: '借用人' },
+    chen: { id: 'u-chen', role: 'admin', name: '陈静', department: '设备管理室', roleLabel: '设备管理员' },
+  };
 
-  function parseDate(s) {
-    const [y, m, d] = String(s).split('-').map(Number);
-    return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  const EQUIP_STATUS = {
+    available: { label: '可借', cls: 'status-available', icon: 'checkCircle' },
+    borrowed: { label: '已借出', cls: 'status-borrowed', icon: 'clock' },
+    maintenance: { label: '维护中', cls: 'status-maintenance', icon: 'wrench' },
+  };
+
+  const BOOKING_STATUS = {
+    pending: { label: '待审核', cls: 'status-pending', icon: 'hourglass' },
+    confirmed: { label: '待取用', cls: 'status-confirmed', icon: 'calendar' },
+    borrowed: { label: '借用中', cls: 'status-borrowing', icon: 'clock' },
+    overdue: { label: '已逾期', cls: 'status-overdue', icon: 'alert' },
+    returned: { label: '已归还', cls: 'status-returned', icon: 'checkCircle' },
+    cancelled: { label: '已取消', cls: 'status-cancelled', icon: 'circleX' },
+  };
+
+  const BOOKING_BUCKETS = [
+    { key: 'upcoming', label: '即将取用' },
+    { key: 'active', label: '借用中' },
+    { key: 'due', label: '待归还' },
+    { key: 'history', label: '历史' },
+  ];
+
+  const TIME_OPTIONS = [];
+  for (let h = 8; h <= 20; h++) {
+    TIME_OPTIONS.push(`${String(h).padStart(2, '0')}:00`);
+    if (h < 20) TIME_OPTIONS.push(`${String(h).padStart(2, '0')}:30`);
   }
-  function shiftDays(n, base) {
-    const d = base ? parseDate(base) : new Date();
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() + n);
-    return toISO(d);
+
+  const ICON_PATHS = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    arrowLeft: '<path d="M19 12H5"/><path d="m11 18-6-6 6-6"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    user: '<path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    check: '<path d="m5 12 4.5 4.5L19 7"/>',
+    checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+    alert: '<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    hourglass: '<path d="M6 3h12M6 21h12M7 3v3a5 5 0 0 0 5 5 5 5 0 0 0 5-5V3M7 21v-3a5 5 0 0 1 5-5 5 5 0 0 1 5 5v3"/>',
+    box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
+    mapPin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
+    shield: '<path d="M12 3 4 6v6c0 5 3.5 7.8 8 9 4.5-1.2 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    circleX: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  };
+
+  function icon(name, size = 18, cls = '') {
+    const p = ICON_PATHS[name] || ICON_PATHS.info;
+    return `<svg class="icon${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   }
-  function daysBetween(from, to) {
-    return Math.round((parseDate(to) - parseDate(from)) / 86400000);
-  }
-  function formatTodayCN() {
-    const n = new Date();
-    return `${n.getFullYear()}年${n.getMonth() + 1}月${n.getDate()}日 · ${WEEKDAYS[n.getDay()]}`;
-  }
-  const shortDate = s => (s ? String(s).slice(5) : '—');
 
   const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
 
-  const fmtMoney = n => '¥' + Number(n || 0).toLocaleString('zh-CN');
-  const fmtWan = n => {
-    const v = Number(n || 0);
-    return v >= 10000 ? `¥${(v / 10000).toFixed(1)} 万` : fmtMoney(v);
-  };
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function uid(prefix, list) {
-    const max = list.reduce((m, it) => {
-      const n = parseInt(String(it.id).replace(/\D/g, ''), 10);
-      return Number.isFinite(n) && n > m ? n : m;
-    }, 0);
-    return `${prefix}-${max + 1}`;
+  function dateInput(d) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   }
+  function dtInput(d) {
+    return `${dateInput(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function parseLocal(value) {
+    if (!value) return null;
+    const s = String(value);
+    const [datePart, timePart = '00:00'] = s.split('T');
+    const [y, m, d] = datePart.split('-').map(Number);
+    const [hh, mm] = timePart.split(':').map(Number);
+    if (!y || !m || !d) return null;
+    const dt = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+  function shiftDate(n, base) {
+    const d = base ? new Date(base) : new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + n);
+    return dateInput(d);
+  }
+  const at = (n, time) => `${shiftDate(n)}T${time}`;
 
-  function avatar(name, size = 34) {
-    const s = String(name || '?').trim() || '?';
-    const ch = Array.from(s)[0];
-    let h = 0;
-    for (const c of s) h = (h * 31 + c.codePointAt(0)) % 360;
-    return `<span class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:hsl(${h} 48% 92%);color:hsl(${h} 42% 36%)">${esc(ch)}</span>`;
+  function formatDateCN(value) {
+    const d = parseLocal(value);
+    if (!d) return '—';
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${WEEKDAYS[d.getDay()]}`;
+  }
+  function formatDateTimeCN(value) {
+    const d = parseLocal(value);
+    if (!d) return '—';
+    return `${formatDateCN(value)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  }
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+  function formatRangeCN(start, end) {
+    const s = parseLocal(start);
+    const e = parseLocal(end);
+    if (!s || !e) return '—';
+    if (sameDay(s, e)) {
+      return `${formatDateCN(start)} ${pad2(s.getHours())}:${pad2(s.getMinutes())}–${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+    }
+    return `${formatDateTimeCN(start)} – ${formatDateTimeCN(end)}`;
+  }
+  function formatCompactRange(start, end) {
+    const s = parseLocal(start);
+    const e = parseLocal(end);
+    if (!s || !e) return '请选择时间';
+    const sd = `${s.getMonth() + 1}月${s.getDate()}日 ${pad2(s.getHours())}:${pad2(s.getMinutes())}`;
+    if (sameDay(s, e)) return `${sd}–${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+    return `${sd} – ${e.getMonth() + 1}月${e.getDate()}日 ${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+  }
+  function formatDuration(start, end) {
+    const s = parseLocal(start);
+    const e = parseLocal(end);
+    if (!s || !e || e <= s) return '—';
+    const mins = Math.round((e - s) / 60000);
+    const days = Math.floor(mins / 1440);
+    const hours = Math.floor((mins % 1440) / 60);
+    const rem = mins % 60;
+    const parts = [];
+    if (days) parts.push(`${days} 天`);
+    if (hours) parts.push(`${hours} 小时`);
+    if (rem && !days) parts.push(`${rem} 分钟`);
+    return parts.join(' ') || '不足 1 分钟';
+  }
+  function timePart(value) {
+    const d = parseLocal(value);
+    return d ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '09:00';
+  }
+  function datePart(value) {
+    return String(value || '').slice(0, 10);
+  }
+  function daysOverdue(end) {
+    const d = parseLocal(end);
+    if (!d) return 0;
+    return Math.max(1, Math.ceil((Date.now() - d.getTime()) / 86400000));
+  }
+  function dueSoonLabel(end) {
+    const e = parseLocal(end);
+    if (!e) return '';
+    const today = new Date();
+    const tomorrow = new Date(today);
+    tomorrow.setDate(today.getDate() + 1);
+    if (sameDay(e, today)) return '今天到期';
+    if (sameDay(e, tomorrow)) return '明天到期';
+    return '即将到期';
+  }
+  function isDueSoon(b, now = new Date()) {
+    const e = parseLocal(b.end);
+    if (!e || e < now) return false;
+    const end = new Date(now);
+    end.setDate(end.getDate() + 1);
+    end.setHours(23, 59, 59, 999);
+    return e <= end;
   }
 
   /* ========================================================
-     三、内联 SVG 图标
+     二、数据与持久化
      ======================================================== */
-  const ICON_PATHS = {
-    menu: '<line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>',
-    dashboard: '<rect width="7" height="9" x="3" y="3" rx="1.5"/><rect width="7" height="5" x="14" y="3" rx="1.5"/><rect width="7" height="9" x="14" y="12" rx="1.5"/><rect width="7" height="5" x="3" y="16" rx="1.5"/>',
-    chart: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
-    equipment: '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
-    borrow: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
-    maintenance: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
-    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-    edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
-    eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-    eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.2A10.5 10.5 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.5 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
-    trendUp: '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
-    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
-    check: '<path d="M20 6 9 17l-5-5"/>',
-    checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
-    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
-    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
-    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
-    reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
-    calendar: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
-    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
-    box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
-    arrowRight: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
-    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-    play: '<polygon points="6 3 20 12 6 21 6 3"/>',
-    inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
-  };
-
-  function icon(name, size = 20) {
-    const p = ICON_PATHS[name];
-    if (!p) return '';
-    return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
-  }
-
-  function hydrateIcons(root = document) {
-    root.querySelectorAll('[data-icon]').forEach(el => {
-      el.innerHTML = icon(el.dataset.icon, Number(el.dataset.size) || 20);
-    });
-  }
-
-  /* ========================================================
-     四、状态与数据
-     ======================================================== */
-  const state = {
-    view: 'dashboard',
-    equipment: [],
-    borrows: [],
-    maintenance: [],
-    assetHidden: false,
-    filters: {
-      equipment: { q: '', category: '', status: '', cal: '' },
-      borrow: { q: '', tab: 'all' },
-      maintenance: { tab: 'all' },
-    },
-  };
-
   function seedData() {
-    const day = n => shiftDays(n);
-
     const equipment = [
-      { id: 'SB-1001', name: '高效液相色谱仪', category: '分析仪器', model: 'Agilent 1260 Infinity II', serial: 'DE-AG12-88421', location: 'A栋 302 分析室', owner: '张明远', status: 'available', purchaseDate: '2022-03-15', price: 428000, calibrationDue: day(12), note: '用于药物含量与有关物质分析，需定期更换泵头密封圈。' },
-      { id: 'SB-1002', name: '气相色谱-质谱联用仪', category: '分析仪器', model: 'Shimadzu GCMS-QP2020 NX', serial: 'JP-2280-1077', location: 'A栋 302 分析室', owner: '张明远', status: 'borrowed', purchaseDate: '2021-09-08', price: 586000, calibrationDue: day(75), note: '用于挥发性有机物定性定量分析，需使用高纯氦气。' },
-      { id: 'SB-1003', name: '电子分析天平', category: '计量器具', model: 'METTLER TOLEDO ME204', serial: 'CH-MT20-4410', location: 'B栋 210 计量室', owner: '周静', status: 'available', purchaseDate: '2023-05-22', price: 28600, calibrationDue: day(25), note: '精度 0.1 mg，称量前需预热 30 分钟。' },
-      { id: 'SB-1004', name: '紫外可见分光光度计', category: '分析仪器', model: 'Shimadzu UV-2600i', serial: 'JP-UV26-3092', location: 'A栋 302 分析室', owner: '陈子昂', status: 'available', purchaseDate: '2022-11-03', price: 96500, calibrationDue: day(96), note: '' },
-      { id: 'SB-1005', name: '台式高速冷冻离心机', category: '通用设备', model: 'Eppendorf 5424 R', serial: 'DE-EP54-88213', location: 'A栋 105 样本处理室', owner: '王雪', status: 'maintenance', purchaseDate: '2021-06-18', price: 63800, calibrationDue: day(40), note: '最高转速 21,130 rpm，需配套转子使用。' },
-      { id: 'SB-1006', name: '超纯水系统', category: '通用设备', model: 'Millipore Milli-Q IQ 7000', serial: 'FR-MQ70-5521', location: 'A栋 105 样本处理室', owner: '王雪', status: 'available', purchaseDate: '2023-02-27', price: 88600, calibrationDue: day(150), note: '产水电阻率 18.2 MΩ·cm，需定期更换纯化柱。' },
-      { id: 'SB-1007', name: '生物安全柜', category: '安全防护', model: 'Thermo 1300 Series A2', serial: 'US-TH13-20784', location: 'A栋 105 样本处理室', owner: '王雪', status: 'available', purchaseDate: '2020-12-10', price: 82000, calibrationDue: day(-4), note: 'II 级 A2 型，年度校准已到期，请尽快安排。' },
-      { id: 'SB-1008', name: '二氧化碳培养箱', category: '通用设备', model: 'Thermo Heracell 150i', serial: 'US-HC15-66103', location: 'A栋 108 细胞培养室', owner: '刘洋', status: 'available', purchaseDate: '2022-07-19', price: 54000, calibrationDue: day(60), note: '每日检查 CO₂ 浓度与培养箱水位。' },
-      { id: 'SB-1009', name: '倒置荧光显微镜', category: '分析仪器', model: 'Olympus IX73', serial: 'JP-IX73-11028', location: 'A栋 108 细胞培养室', owner: '刘洋', status: 'borrowed', purchaseDate: '2021-04-26', price: 218000, calibrationDue: day(110), note: '配 DP80 相机与 U-RFL-T 荧光光源。' },
-      { id: 'SB-1010', name: '精密鼓风干燥箱', category: '通用设备', model: '上海一恒 DHG-9140A', serial: 'SH-YH91-33071', location: 'B栋 201 通用实验室', owner: '孙浩', status: 'available', purchaseDate: '2023-08-14', price: 8600, calibrationDue: day(180), note: '' },
-      { id: 'SB-1011', name: '箱式电阻炉', category: '通用设备', model: '合肥科晶 KSL-1200X', serial: 'AH-KJ12-0908', location: 'B栋 201 通用实验室', owner: '孙浩', status: 'available', purchaseDate: '2023-03-30', price: 12800, calibrationDue: day(130), note: '最高温度 1200 ℃，使用后需自然降温至 200 ℃ 以下再开炉门。' },
-      { id: 'SB-1012', name: '移液器套装', category: '计量器具', model: 'Eppendorf Research plus', serial: 'DE-EPRP-77310', location: 'B栋 210 计量室', owner: '周静', status: 'available', purchaseDate: '2024-01-12', price: 15600, calibrationDue: day(6), note: '含 0.5–10 μL、10–100 μL、100–1000 μL 三支。' },
-      { id: 'SB-1013', name: '超低温冰箱', category: '通用设备', model: 'Thermo Forma 8600', serial: 'US-FM86-31027', location: 'A栋 105 样本处理室', owner: '王雪', status: 'available', purchaseDate: '2020-05-21', price: 112000, calibrationDue: day(55), note: '-86 ℃ 样本储存，取放样品请做好防护。' },
-      { id: 'SB-1014', name: '服务器机柜', category: '计算机类', model: 'Dell PowerEdge R750', serial: 'CN-PE75-44210', location: 'C栋 401 机房', owner: '林可', status: 'available', purchaseDate: '2023-10-09', price: 76000, calibrationDue: '', note: '实验室数据存储与计算节点，配备 UPS 供电。' },
-      { id: 'SB-1015', name: '图形工作站', category: '计算机类', model: 'Dell Precision 7960', serial: 'CN-PR79-20817', location: 'C栋 401 机房', owner: '林可', status: 'borrowed', purchaseDate: '2024-04-02', price: 39800, calibrationDue: '', note: '用于显微图像三维重建与数据分析。' },
-      { id: 'SB-1016', name: '紧急喷淋洗眼器', category: '安全防护', model: '博化 BH-6612', serial: 'ZJ-BH66-1288', location: 'C栋 102 安全器材库', owner: '郑海', status: 'available', purchaseDate: '2022-05-16', price: 6800, calibrationDue: day(45), note: '每周放水检查一次，确保出水通畅。' },
-      { id: 'SB-1017', name: '数显恒温水浴锅', category: '通用设备', model: '上海精宏 DK-S24', serial: 'SH-JH24-0567', location: 'B栋 201 通用实验室', owner: '孙浩', status: 'retired', purchaseDate: '2015-04-20', price: 3200, calibrationDue: '', note: '已达使用年限，控温异常，已申请报废并停用。' },
+      {
+        id: 'SB-1001', name: '高效液相色谱仪', model: 'Agilent 1260 Infinity II', category: '分析仪器',
+        location: 'A栋 302 分析室', owner: '张明远', image: 'assets/img/eq-hplc.svg',
+        summary: '用于药物含量与有关物质分析，需定期更换泵头密封圈。',
+        specs: [['检测器', '二极管阵列检测器（DAD）'], ['泵', '四元低压梯度泵'], ['流速范围', '0.001–10 mL/min'], ['柱温箱', '室温 +10 °C 至 80 °C'], ['进样器', '自动进样器，100 位样品盘']],
+      },
+      {
+        id: 'SB-1002', name: '气相色谱-质谱联用仪', model: 'Shimadzu GCMS-QP2020 NX', category: '分析仪器',
+        location: 'A栋 302 分析室', owner: '张明远', image: 'assets/img/eq-gcms.svg',
+        summary: '用于挥发性有机物定性定量分析，需使用高纯氦气。',
+        specs: [['质量范围', 'm/z 1.5–1090'], ['离子化方式', 'EI'], ['柱温箱', '室温 +4 °C 至 450 °C'], ['进样方式', '自动进样器'], ['载气', '高纯氦气']],
+      },
+      {
+        id: 'SB-1005', name: '台式高速冷冻离心机', model: 'Eppendorf 5424 R', category: '通用设备',
+        location: 'A栋 105 样本处理室', owner: '王雪', image: 'assets/img/eq-centrifuge.svg',
+        summary: '最高转速 21,130 rpm，需配套转子使用。',
+        specs: [['最高转速', '21,130 rpm'], ['最大容量', '24 × 1.5/2.0 mL'], ['温控范围', '−10 °C 至 +40 °C'], ['转子', 'FA-45-24-11']],
+      },
+      {
+        id: 'SB-1003', name: '电子分析天平', model: 'METTLER TOLEDO ME204', category: '计量器具',
+        location: 'B栋 210 计量室', owner: '周静', image: 'assets/img/eq-balance.svg',
+        summary: '精度 0.1 mg，称量前需预热 30 分钟。',
+        specs: [['最大称量', '220 g'], ['可读性', '0.1 mg'], ['秤盘直径', 'Ø 90 mm'], ['校准方式', '内部校准']],
+      },
+      {
+        id: 'SB-1007', name: '生物安全柜', model: 'Thermo 1300 Series A2', category: '安全防护',
+        location: 'A栋 105 样本处理室', owner: '王雪', image: 'assets/img/eq-biosafety.svg',
+        summary: 'II 级 A2 型生物安全柜，用于无菌操作与样本防护。',
+        specs: [['类型', 'II 级 A2 型'], ['工作区宽度', '1200 mm'], ['过滤', '送风与排风 HEPA 过滤'], ['工作区高度', '可调前窗']],
+      },
+      {
+        id: 'SB-1009', name: '倒置荧光显微镜', model: 'Olympus IX73', category: '分析仪器',
+        location: 'A栋 108 细胞培养室', owner: '刘洋', image: 'assets/img/eq-microscope.svg',
+        summary: '配 DP80 相机与 U-RFL-T 荧光光源。',
+        specs: [['观察方式', '明场、相差、荧光'], ['相机', 'Olympus DP80'], ['荧光光源', 'U-RFL-T'], ['物镜', '4× / 10× / 20× / 40×']],
+      },
+      {
+        id: 'SB-1008', name: '二氧化碳培养箱', model: 'Thermo Heracell 150i', category: '通用设备',
+        location: 'A栋 108 细胞培养室', owner: '刘洋', image: 'assets/img/eq-incubator.svg',
+        summary: '每日检查 CO₂ 浓度与培养箱水位。',
+        specs: [['有效容积', '150 L'], ['CO₂ 范围', '0–20%'], ['温度范围', '室温 +3 °C 至 50 °C'], ['内胆', '不锈钢']],
+      },
+      {
+        id: 'SB-1006', name: '超纯水系统', model: 'Millipore Milli-Q IQ 7000', category: '通用设备',
+        location: 'A栋 105 样本处理室', owner: '王雪', image: 'assets/img/eq-water.svg',
+        summary: '产水电阻率 18.2 MΩ·cm，需定期更换纯化柱。',
+        specs: [['电阻率', '18.2 MΩ·cm（25 °C）'], ['产水量', '2 L/min'], ['总有机碳', '≤ 5 ppb'], ['取水方式', '定量取水臂']],
+      },
+      {
+        id: 'SB-1004', name: '紫外可见分光光度计', model: 'Shimadzu UV-2600i', category: '分析仪器',
+        location: 'A栋 302 分析室', owner: '陈子昂', image: 'assets/img/eq-uvvis.svg',
+        summary: '用于液体样品吸光度与透过率测定。',
+        specs: [['波长范围', '185–900 nm'], ['光谱带宽', '1 nm'], ['光学系统', '双光束'], ['样品室', '标准 10 mm 比色皿']],
+      },
+      {
+        id: 'SB-1012', name: '移液器套装', model: 'Eppendorf Research plus', category: '计量器具',
+        location: 'B栋 210 计量室', owner: '周静', image: 'assets/img/eq-pipettes.svg',
+        summary: '含 0.5–10 μL、10–100 μL、100–1000 μL 三支。',
+        specs: [['量程', '0.5–10 μL / 10–100 μL / 100–1000 μL'], ['支数', '3 支'], ['灭菌', '可整支高温高压灭菌']],
+      },
     ];
 
-    const borrows = [
-      { id: 'BR-3001', equipmentId: 'SB-1002', borrower: '李思雨', department: '化学化工学院', borrowDate: day(-5), dueDate: day(3), returnDate: null, note: '用于环境水样中挥发性有机物检测。' },
-      { id: 'BR-3002', equipmentId: 'SB-1009', borrower: '赵一鸣', department: '生命科学学院', borrowDate: day(-9), dueDate: day(-2), returnDate: null, note: '细胞转染效率观察。' },
-      { id: 'BR-3003', equipmentId: 'SB-1015', borrower: '吴桐', department: '信息中心', borrowDate: day(-1), dueDate: day(6), returnDate: null, note: '显微图像三维重建计算。' },
-      { id: 'BR-3004', equipmentId: 'SB-1003', borrower: '何佳', department: '材料学院', borrowDate: day(-12), dueDate: day(-5), returnDate: day(-6), note: '' },
-      { id: 'BR-3008', equipmentId: 'SB-1006', borrower: '高远', department: '生命科学学院', borrowDate: day(-40), dueDate: day(-33), returnDate: day(-34), note: '' },
-      { id: 'BR-3005', equipmentId: 'SB-1010', borrower: '郑凯', department: '环境学院', borrowDate: day(-20), dueDate: day(-13), returnDate: day(-13), note: '' },
-      { id: 'BR-3006', equipmentId: 'SB-1004', borrower: '马晓', department: '化学化工学院', borrowDate: day(-15), dueDate: day(-8), returnDate: day(-9), note: '' },
-      { id: 'BR-3007', equipmentId: 'SB-1012', borrower: '何佳', department: '材料学院', borrowDate: day(-30), dueDate: day(-23), returnDate: day(-22), note: '' },
+    const bookings = [
+      { id: 'BK-4001', equipmentId: 'SB-1001', userId: 'u-lin', borrower: '林晓', department: '化学化工学院', purpose: '药物含量与有关物质分析', start: at(1, '09:00'), end: at(1, '18:00'), status: 'pending', createdAt: `${shiftDate(0)}T08:40` },
+      { id: 'BK-4002', equipmentId: 'SB-1004', userId: 'u-lin', borrower: '林晓', department: '化学化工学院', purpose: '水样吸光度测定', start: at(2, '09:00'), end: at(2, '17:00'), status: 'confirmed', createdAt: `${shiftDate(-1)}T15:10`, reviewedAt: `${shiftDate(-1)}T16:00` },
+      { id: 'BK-4003', equipmentId: 'SB-1012', userId: 'u-lin', borrower: '林晓', department: '化学化工学院', purpose: '样品前处理移液', start: at(-1, '09:00'), end: at(5, '18:00'), status: 'borrowed', createdAt: `${shiftDate(-2)}T10:00`, reviewedAt: `${shiftDate(-2)}T10:30`, pickedUpAt: at(-1, '09:05') },
+      { id: 'BK-4004', equipmentId: 'SB-1006', userId: 'u-lin', borrower: '林晓', department: '化学化工学院', purpose: '配制流动相', start: at(-10, '09:00'), end: at(-9, '18:00'), status: 'returned', createdAt: `${shiftDate(-11)}T11:00`, reviewedAt: `${shiftDate(-11)}T11:20`, pickedUpAt: at(-10, '09:00'), returnedAt: at(-9, '16:20') },
+      { id: 'BK-4005', equipmentId: 'SB-1008', userId: 'u-lin', borrower: '林晓', department: '化学化工学院', purpose: '细胞培养', start: at(-2, '09:00'), end: at(1, '12:00'), status: 'borrowed', createdAt: `${shiftDate(-3)}T09:10`, reviewedAt: `${shiftDate(-3)}T09:30`, pickedUpAt: at(-2, '09:00') },
+      { id: 'BK-4006', equipmentId: 'SB-1009', userId: 'u-zhao', borrower: '赵一鸣', department: '生命科学学院', purpose: '细胞转染效率观察', start: at(-9, '09:00'), end: at(-2, '18:00'), status: 'borrowed', createdAt: `${shiftDate(-10)}T14:00`, reviewedAt: `${shiftDate(-10)}T14:30`, pickedUpAt: at(-9, '09:10') },
+      { id: 'BK-4007', equipmentId: 'SB-1007', userId: 'u-gao', borrower: '高远', department: '生命科学学院', purpose: '无菌操作与样本处理', start: at(3, '09:00'), end: at(3, '13:00'), status: 'pending', createdAt: `${shiftDate(0)}T09:15` },
+      { id: 'BK-4008', equipmentId: 'SB-1006', userId: 'u-gao', borrower: '高远', department: '生命科学学院', purpose: '制备超纯水', start: at(1, '14:00'), end: at(1, '17:00'), status: 'confirmed', createdAt: `${shiftDate(-1)}T09:00`, reviewedAt: `${shiftDate(-1)}T09:40` },
+      { id: 'BK-4009', equipmentId: 'SB-1003', userId: 'u-wang', borrower: '王雪', department: '材料学院', purpose: '标准品称量', start: at(4, '09:00'), end: at(4, '12:00'), status: 'confirmed', createdAt: `${shiftDate(-1)}T16:20`, reviewedAt: `${shiftDate(-1)}T16:50` },
+      { id: 'BK-4010', equipmentId: 'SB-1002', userId: 'u-li', borrower: '李思雨', department: '化学化工学院', purpose: '环境水样 VOCs 检测', start: at(-25, '09:00'), end: at(-20, '18:00'), status: 'returned', createdAt: `${shiftDate(-26)}T10:00`, reviewedAt: `${shiftDate(-26)}T10:30`, pickedUpAt: at(-25, '09:00'), returnedAt: at(-20, '17:00') },
+      { id: 'BK-4011', equipmentId: 'SB-1002', userId: 'u-li', borrower: '李思雨', department: '化学化工学院', purpose: '环境水样中挥发性有机物检测', start: at(-5, '09:00'), end: at(3, '18:00'), status: 'borrowed', createdAt: `${shiftDate(-6)}T10:00`, reviewedAt: `${shiftDate(-6)}T10:30`, pickedUpAt: at(-5, '09:00') },
     ];
 
     const maintenance = [
-      { id: 'MT-2001', equipmentId: 'SB-1005', type: '维修', date: day(-2), status: 'ongoing', technician: '王建国', cost: 0, note: '离心机运行异响并伴随震动，初步判断为驱动轴承磨损，等待配件到货后更换。', completedDate: '' },
-      { id: 'MT-2002', equipmentId: 'SB-1001', type: '保养', date: day(-25), status: 'done', technician: '王建国', cost: 1800, note: '更换泵头密封圈与在线过滤器，完成流路清洗及压力测试。', completedDate: day(-24) },
-      { id: 'MT-2003', equipmentId: 'SB-1008', type: '校准', date: day(9), status: 'planned', technician: '市计量检定院', cost: 1500, note: '年度温度与 CO₂ 浓度校准，需提前清空培养箱并断电。', completedDate: '' },
-      { id: 'MT-2004', equipmentId: 'SB-1003', type: '保养', date: day(-60), status: 'done', technician: '周静', cost: 450, note: '内部除尘、水平调整及称量重复性核查，结果合格。', completedDate: day(-60) },
-      { id: 'MT-2005', equipmentId: 'SB-1013', type: '保养', date: day(20), status: 'planned', technician: '王建国', cost: 900, note: '冷凝器除尘，检查压缩机运行状态与门封条密封性。', completedDate: '' },
+      { id: 'MT-2001', equipmentId: 'SB-1005', status: 'ongoing', start: at(-2, '10:30'), end: '', note: '离心机运行异响并伴随震动，等待配件到货后更换。', technician: '王建国' },
+      { id: 'MT-2002', equipmentId: 'SB-1001', status: 'done', start: at(-25, '09:00'), end: at(-24, '16:00'), note: '更换泵头密封圈与在线过滤器，完成流路清洗及压力测试。', technician: '王建国' },
     ];
 
-    return { equipment, borrows, maintenance };
+    return { equipment, bookings, maintenance, nextSeq: 4012 };
   }
 
-  function persist() {
+  function loadData() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        equipment: state.equipment,
-        borrows: state.borrows,
-        maintenance: state.maintenance,
-      }));
-    } catch (e) { /* 存储不可用时静默降级为内存模式 */ }
-  }
-
-  function hydrate() {
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch (e) { data = null; }
-    if (data && Array.isArray(data.equipment) && Array.isArray(data.borrows) && Array.isArray(data.maintenance)) {
-      state.equipment = data.equipment;
-      state.borrows = data.borrows;
-      state.maintenance = data.maintenance;
-    } else {
-      Object.assign(state, seedData());
-      persist();
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const seeded = seedData();
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded)); } catch (e) { /* 静默降级为内存 */ }
+        return { data: seeded, error: false };
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.equipment) || !Array.isArray(parsed.bookings) || !Array.isArray(parsed.maintenance)) {
+        throw new Error('bad shape');
+      }
+      if (!parsed.nextSeq) parsed.nextSeq = 4012;
+      return { data: parsed, error: false };
+    } catch (e) {
+      return { data: seedData(), error: true };
     }
   }
 
-  /* ========================================================
-     五、业务派生
-     ======================================================== */
-  const eqById = id => state.equipment.find(e => e.id === id);
-  const eqName = id => {
-    const e = eqById(id);
-    return e ? e.name : '未知设备';
+  function loadIdentity() {
+    try {
+      const key = localStorage.getItem(IDENTITY_KEY);
+      return key && IDENTITIES[key] ? key : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const state = {
+    data: seedData(),
+    dataError: false,
+    identityId: null,
+    route: { name: 'home', params: new URLSearchParams() },
+    catalog: { q: '', category: '', location: '', availability: 'all' },
+    catalogLoaded: false,
+    catalogTimer: null,
+    confirmCancelId: null,
+    pendingScroll: null,
+    panelSlot: null,
+    bookingDraft: null,
+    bookingDraftKey: null,
+    bookingErrors: {},
+    bookingSubmitting: false,
+    bookingSuccess: null,
+    storageWarned: false,
   };
 
-  function borrowInfo(b) {
-    if (b.returnDate) return { key: 'returned', label: '已归还', cls: 'ok' };
-    const diff = daysBetween(todayStr(), b.dueDate);
-    if (diff < 0) return { key: 'overdue', label: `逾期 ${-diff} 天`, cls: 'danger' };
-    if (diff === 0) return { key: 'active', label: '今日到期', cls: 'warn' };
-    return { key: 'active', label: '借出中', cls: 'info' };
-  }
-
-  function calibrationInfo(eq) {
-    if (!eq.calibrationDue || eq.status === 'retired') return null;
-    const diff = daysBetween(todayStr(), eq.calibrationDue);
-    if (diff < 0) return { level: 'overdue', diff, label: `已逾期 ${-diff} 天` };
-    if (diff === 0) return { level: 'soon', diff, label: '今日到期' };
-    if (diff <= 30) return { level: 'soon', diff, label: `${diff} 天后到期` };
-    return { level: 'ok', diff, label: '' };
-  }
-
-  const MAINT_ORDER = { ongoing: 0, planned: 1, done: 2 };
-  function sortMaintenance(list) {
-    return [...list].sort((a, b) => {
-      const oa = MAINT_ORDER[a.status] ?? 9;
-      const ob = MAINT_ORDER[b.status] ?? 9;
-      if (oa !== ob) return oa - ob;
-      if (a.status === 'done') {
-        return String(b.completedDate || b.date).localeCompare(String(a.completedDate || a.date));
+  function saveData() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+    } catch (e) {
+      if (!state.storageWarned) {
+        state.storageWarned = true;
+        toast('无法写入本机浏览器，数据仅在本次会话保留', 'error');
       }
-      return String(a.date).localeCompare(String(b.date));
-    });
+    }
   }
 
-  function activeBorrowOf(equipmentId) {
-    return state.borrows.find(b => b.equipmentId === equipmentId && !b.returnDate);
+  function getIdentity() {
+    return state.identityId ? IDENTITIES[state.identityId] : null;
   }
-  function ongoingMaintOf(equipmentId) {
-    return state.maintenance.find(m => m.equipmentId === equipmentId && m.status === 'ongoing');
+  function setIdentity(key) {
+    if (!IDENTITIES[key]) return;
+    state.identityId = key;
+    try { localStorage.setItem(IDENTITY_KEY, key); } catch (e) { /* ignore */ }
+    renderIdentityButton();
   }
 
   /* ========================================================
-     六、Toast
+     三、业务派生
      ======================================================== */
+  const findEquipment = (id) => state.data.equipment.find((e) => e.id === id);
+  const eqName = (id) => {
+    const e = findEquipment(id);
+    return e ? e.name : '设备已删除';
+  };
+  const findBooking = (id) => state.data.bookings.find((b) => b.id === id);
+  const activeStatuses = ['pending', 'confirmed', 'borrowed'];
+
+  function ongoingMaintenance(eqId) {
+    return state.data.maintenance.find((m) => m.equipmentId === eqId && m.status === 'ongoing');
+  }
+  function currentBorrow(eqId) {
+    return state.data.bookings.find((b) => b.equipmentId === eqId && b.status === 'borrowed');
+  }
+  function equipmentStatus(eq) {
+    if (ongoingMaintenance(eq.id)) return { key: 'maintenance', ...EQUIP_STATUS.maintenance };
+    if (currentBorrow(eq.id)) return { key: 'borrowed', ...EQUIP_STATUS.borrowed };
+    return { key: 'available', ...EQUIP_STATUS.available };
+  }
+  function bookingPhase(b) {
+    if (b.status === 'borrowed' && parseLocal(b.end) && parseLocal(b.end).getTime() < Date.now()) return 'overdue';
+    return b.status;
+  }
+  function bookingBucket(b) {
+    const phase = bookingPhase(b);
+    if (phase === 'pending' || phase === 'confirmed') return 'upcoming';
+    if (phase === 'overdue') return 'due';
+    if (phase === 'borrowed') return isDueSoon(b) ? 'due' : 'active';
+    return 'history';
+  }
+  function equipStatusHTML(key, small = false) {
+    const s = EQUIP_STATUS[key] || EQUIP_STATUS.available;
+    return `<span class="status ${s.cls}${small ? ' status-sm' : ''}">${icon(s.icon, small ? 15 : 16)}<span>${s.label}</span></span>`;
+  }
+  function bookingStatusHTML(b, small = false) {
+    const key = bookingPhase(b);
+    const s = BOOKING_STATUS[key] || BOOKING_STATUS.cancelled;
+    return `<span class="status ${s.cls}${small ? ' status-sm' : ''}">${icon(s.icon, small ? 15 : 16)}<span>${s.label}</span></span>`;
+  }
+  function roundBookableSlot(d) {
+    const dt = new Date(d);
+    const mins = dt.getMinutes();
+    if (mins === 0) { /* ok */ }
+    else if (mins < 30) dt.setMinutes(30, 0, 0);
+    else dt.setHours(dt.getHours() + 1, 0, 0, 0);
+    if (dt.getHours() < 8) dt.setHours(8, 0, 0, 0);
+    if (dt.getHours() >= 20) { dt.setDate(dt.getDate() + 1); dt.setHours(8, 0, 0, 0); }
+    return dt;
+  }
+  function earliestText(eq) {
+    const st = equipmentStatus(eq);
+    if (st.key === 'maintenance') return '恢复时间待确认';
+    if (st.key === 'borrowed') {
+      const b = currentBorrow(eq.id);
+      const end = b ? parseLocal(b.end) : null;
+      if (!end || end.getTime() < Date.now()) return '借用逾期，归还后可借';
+      const slot = roundBookableSlot(end);
+      return `最早可借 ${formatDateTimeCN(dtInput(slot))}`;
+    }
+    return '现在可借';
+  }
+
+  function validateSlot(eq, startStr, endStr, opts = {}) {
+    const start = parseLocal(startStr);
+    const end = parseLocal(endStr);
+    if (!start || !end) return { ok: false, code: 'invalid', message: '请选择取用和归还时间' };
+    const now = new Date();
+    if (start.getTime() < now.getTime() - 5 * 60000) return { ok: false, code: 'past', message: '取用时间需晚于现在' };
+    if (end.getTime() <= start.getTime()) return { ok: false, code: 'order', message: '归还时间需晚于取用时间' };
+    const windowEnd = new Date(now);
+    windowEnd.setHours(23, 59, 0, 0);
+    windowEnd.setDate(windowEnd.getDate() + 13);
+    if (start > windowEnd || end > windowEnd) return { ok: false, code: 'window', message: '档期仅开放未来 14 天，请调整日期' };
+    if (ongoingMaintenance(eq.id)) return { ok: false, code: 'maintenance', message: '维护中，恢复时间待确认' };
+    const conflict = state.data.bookings.find((b) =>
+      b.id !== opts.excludeId &&
+      b.equipmentId === eq.id &&
+      activeStatuses.includes(b.status) &&
+      start < parseLocal(b.end) &&
+      end > parseLocal(b.start)
+    );
+    if (conflict) {
+      return { ok: false, code: 'conflict', message: `所选时段与已有预约冲突（${formatCompactRange(conflict.start, conflict.end)}），请调整时间` };
+    }
+    return { ok: true, code: 'ok', message: `该时段可预约 · 共 ${formatDuration(startStr, endStr)}` };
+  }
+
+  /* ========================================================
+     四、路由与提示
+     ======================================================== */
+  function parseHash() {
+    const raw = (location.hash || '#/').replace(/^#/, '') || '/';
+    const qIdx = raw.indexOf('?');
+    const pathPart = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+    const queryPart = qIdx >= 0 ? raw.slice(qIdx + 1) : '';
+    const seg = pathPart.split('/').filter(Boolean).map((s) => {
+      try { return decodeURIComponent(s); } catch (e) { return s; }
+    });
+    const params = new URLSearchParams(queryPart);
+    const route = { name: 'home', params };
+    if (seg.length === 0) route.name = 'home';
+    else if (seg[0] === 'equipment' && seg.length === 1) route.name = 'equipment';
+    else if (seg[0] === 'equipment' && seg.length === 2) { route.name = 'detail'; route.id = seg[1]; }
+    else if (seg[0] === 'book' && seg.length === 2) { route.name = 'book'; route.id = seg[1]; }
+    else if (seg[0] === 'borrowings' && seg.length === 1) route.name = 'borrowings';
+    else if (seg[0] === 'admin' && seg.length === 1) route.name = 'admin';
+    else route.name = 'notfound';
+    return route;
+  }
+
+  function navigate(hash) {
+    if (location.hash === hash) {
+      renderCurrent();
+    } else {
+      location.hash = hash;
+    }
+  }
+
   function toast(message, type = 'success') {
     const root = document.getElementById('toastRoot');
     if (!root) return;
-    const iconName = { success: 'checkCircle', info: 'info', warn: 'alert', error: 'alert' }[type] || 'checkCircle';
     const el = document.createElement('div');
     el.className = `toast toast-${type}`;
+    const iconName = type === 'error' ? 'alert' : type === 'info' ? 'info' : 'checkCircle';
     el.innerHTML = `${icon(iconName, 17)}<span>${esc(message)}</span>`;
     root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     setTimeout(() => {
       el.classList.remove('show');
-      setTimeout(() => el.remove(), 300);
-    }, 2800);
+      setTimeout(() => el.remove(), 260);
+    }, 3200);
   }
 
   /* ========================================================
-     七、Modal 系统
+     五、对话框 / 抽屉
      ======================================================== */
-  const modalRoot = document.getElementById('modalRoot');
-  let modalOpen = false;
+  let dialogReturnFocus = null;
 
-  function openModal({ title, subtitle = '', body = '', foot = '', size = 'md', onSubmit, onMount, backdropClose = true }) {
-    modalRoot.innerHTML = `
-      <div class="modal-backdrop" data-backdrop>
-        <div class="modal modal-${size}" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-          <form id="modalForm" novalidate autocomplete="off">
-            <div class="modal-head">
-              <div>
-                <h3 id="modalTitle">${esc(title)}</h3>
-                ${subtitle ? `<p>${subtitle}</p>` : ''}
-              </div>
-              <button type="button" class="icon-btn" data-close aria-label="关闭">${icon('x', 18)}</button>
-            </div>
-            <div class="modal-body">${body}</div>
-            <div class="modal-foot">${foot}</div>
-          </form>
+  function openDialog({ title, description = '', body = '', actions = '', size = 'md', variant = 'dialog', onMount }) {
+    const root = document.getElementById('dialogRoot');
+    dialogReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (variant === 'drawer') {
+      root.innerHTML = `<dialog class="dialog drawer-dialog" aria-labelledby="dialogTitle">
+        <div class="drawer-card">
+          <div class="drawer-head">
+            <div><h2 class="dialog-title" id="dialogTitle">${title}</h2>${description ? `<div class="dialog-desc">${description}</div>` : ''}</div>
+            <button type="button" class="icon-btn dialog-close" data-dialog-close aria-label="关闭抽屉">${icon('x', 18)}</button>
+          </div>
+          <div class="drawer-body">${body}</div>
+          ${actions ? `<div class="drawer-actions">${actions}</div>` : ''}
         </div>
-      </div>`;
-
-    const backdrop = modalRoot.firstElementChild;
-    const form = backdrop.querySelector('#modalForm');
-    document.body.classList.add('modal-open');
-    modalOpen = true;
-    requestAnimationFrame(() => backdrop.classList.add('show'));
-
-    backdrop.addEventListener('mousedown', e => {
-      if (e.target === backdrop && backdropClose) closeModal();
-    });
-    backdrop.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', closeModal));
-    form.addEventListener('input', e => {
-      if (e.target && e.target.classList) e.target.classList.remove('invalid');
-    });
-
-    // 不依赖原生表单提交（部分内嵌预览沙箱会拦截），统一由按钮点击 / 回车触发
-    const submitForm = () => {
-      const data = Object.fromEntries(new FormData(form).entries());
-      const keepOpen = onSubmit ? onSubmit(data, form) === false : false;
-      if (!keepOpen) closeModal();
-    };
-    form.addEventListener('submit', e => { e.preventDefault(); submitForm(); });
-    backdrop.querySelectorAll('[data-submit]').forEach(btn => btn.addEventListener('click', submitForm));
-    form.addEventListener('keydown', e => {
-      if (e.key !== 'Enter' || !e.target) return;
-      const t = e.target;
-      if (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'radio' && t.type !== 'submit') {
-        e.preventDefault();
-        submitForm();
-      }
-    });
-
-    if (onMount) onMount(backdrop, form);
-
-    setTimeout(() => {
-      if (!modalOpen) return;
-      const target = backdrop.querySelector('[autofocus]') ||
-        backdrop.querySelector('.modal-body input:not([type=radio]):not([disabled]), .modal-body select:not([disabled]), .modal-body textarea');
-      if (target) target.focus({ preventScroll: true });
-    }, 80);
-  }
-
-  function closeModal() {
-    if (!modalOpen) return;
-    modalOpen = false;
-    document.body.classList.remove('modal-open');
-    const backdrop = modalRoot.querySelector('.modal-backdrop');
-    if (!backdrop) { modalRoot.innerHTML = ''; return; }
-    backdrop.classList.remove('show');
-    setTimeout(() => { if (!modalOpen) modalRoot.innerHTML = ''; }, 230);
-  }
-
-  /** 在表单中显示错误，并高亮对应字段 */
-  function formError(form, msg, fieldName) {
-    const box = form.querySelector('.form-error');
-    if (box) {
-      box.innerHTML = `${icon('alert', 16)}<span>${esc(msg)}</span>`;
-      box.classList.add('show');
+      </dialog>`;
+    } else {
+      root.innerHTML = `<dialog class="dialog" aria-labelledby="dialogTitle">
+        <div class="dialog-card${size === 'sm' ? ' dialog-sm' : ''}">
+          <div class="dialog-head">
+            <div><h2 class="dialog-title" id="dialogTitle">${title}</h2>${description ? `<div class="dialog-desc">${description}</div>` : ''}</div>
+            <button type="button" class="icon-btn dialog-close" data-dialog-close aria-label="关闭对话框">${icon('x', 18)}</button>
+          </div>
+          <div class="dialog-body">${body}</div>
+          ${actions ? `<div class="dialog-actions">${actions}</div>` : ''}
+        </div>
+      </dialog>`;
     }
-    form.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
-    if (fieldName) {
-      const field = form.elements[fieldName];
-      if (field && field.focus) {
-        field.focus();
-        if (field.classList) field.classList.add('invalid');
-      }
-    }
-    return false;
+    const dlg = root.querySelector('dialog');
+    if (!dlg) return null;
+    document.body.classList.add('dialog-open');
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDialog(); });
+    dlg.addEventListener('mousedown', (e) => { if (e.target === dlg) closeDialog(); });
+    dlg.showModal();
+    root.querySelectorAll('[data-dialog-close]').forEach((btn) => btn.addEventListener('click', closeDialog));
+    if (onMount) onMount(dlg);
+    return dlg;
   }
 
-  /** 确认弹窗（message 可包含受信任的 HTML 片段） */
-  function openConfirm({ title, message, confirmText = '确认', cancelText = '取消', tone = 'primary', onConfirm }) {
-    openModal({
-      title,
+  function closeDialog() {
+    const root = document.getElementById('dialogRoot');
+    const dlg = root.querySelector('dialog');
+    if (!dlg) return;
+    try { dlg.close(); } catch (e) { /* ignore */ }
+    root.innerHTML = '';
+    document.body.classList.remove('dialog-open');
+    const rf = dialogReturnFocus;
+    dialogReturnFocus = null;
+    if (rf && document.contains(rf)) {
+      try { rf.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    } else {
+      const main = document.getElementById('main');
+      if (main) main.focus({ preventScroll: true });
+    }
+  }
+
+  function openConfirm({ title, description, confirmLabel = '确认', cancelLabel = '取消', danger = false, onConfirm }) {
+    openDialog({
+      title: esc(title),
+      description: description || '',
       size: 'sm',
-      body: `<div class="form-error" role="alert"></div><p class="confirm-text">${message}</p>`,
-      foot: `<button type="button" class="btn ghost" data-close autofocus>${esc(cancelText)}</button><button type="button" data-submit class="btn ${tone === 'danger' ? 'danger' : 'primary'}">${esc(confirmText)}</button>`,
-      onSubmit() {
-        if (onConfirm) onConfirm();
-        return true;
+      body: '',
+      actions: `<button type="button" class="btn btn-ghost" data-cancel>${esc(cancelLabel)}</button><button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-confirm>${esc(confirmLabel)}</button>`,
+      onMount(dlg) {
+        const cancelBtn = dlg.querySelector('[data-cancel]');
+        const confirmBtn = dlg.querySelector('[data-confirm]');
+        cancelBtn.addEventListener('click', closeDialog);
+        confirmBtn.addEventListener('click', () => {
+          closeDialog();
+          onConfirm();
+        });
+        (danger ? cancelBtn : confirmBtn).focus();
       },
     });
   }
 
-  /* ========================================================
-     七·补、设备详情抽屉（右侧滑出）
-     ======================================================== */
-  const drawerRoot = document.getElementById('drawerRoot');
-  let drawerOpen = false;
-
-  function closeDrawer() {
-    if (!drawerOpen || !drawerRoot) return;
-    drawerOpen = false;
-    document.body.classList.remove('drawer-open');
-    const bd = drawerRoot.querySelector('.drawer-backdrop');
-    if (!bd) { drawerRoot.innerHTML = ''; return; }
-    bd.classList.remove('show');
-    setTimeout(() => { if (!drawerOpen) drawerRoot.innerHTML = ''; }, 260);
+  function openIdentityDialog({ mode = 'any', onPick }) {
+    const roles = mode === 'borrower' ? ['borrower'] : mode === 'admin' ? ['admin'] : ['borrower', 'admin'];
+    const keys = Object.keys(IDENTITIES).filter((k) => roles.includes(IDENTITIES[k].role));
+    const title = mode === 'borrower' ? '选择借用人身份' : mode === 'admin' ? '选择管理员身份' : '选择演示身份';
+    const desc = mode === 'borrower'
+      ? '预约借用需要使用借用人身份。演示环境不连接真实登录，可直接以演示借用人身份继续。'
+      : mode === 'admin'
+        ? '管理端需要使用设备管理员身份。演示环境不连接真实登录，可直接以演示管理员身份继续。'
+        : '演示环境不连接真实登录。选择一个身份查看对应功能，之后可在右上角随时切换。';
+    const body = `<div class="identity-options">${keys.map((k) => {
+      const idn = IDENTITIES[k];
+      const detail = idn.role === 'borrower' ? `${idn.department} · 预约设备、查看我的借用` : '设备管理 · 审核预约、登记取用与归还';
+      return `<button type="button" class="identity-option" data-identity="${k}"${state.identityId === k ? ' aria-pressed="true"' : ''}>
+        <span class="identity-avatar" aria-hidden="true">${esc(idn.name.slice(0, 1))}</span>
+        <span class="identity-option-main"><span class="identity-option-name">${esc(idn.name)} · ${esc(idn.roleLabel)}</span><span class="identity-option-desc">${esc(detail)}</span></span>
+        ${icon('chevronRight', 18)}
+      </button>`;
+    }).join('')}</div>`;
+    openDialog({
+      title,
+      description: desc,
+      body,
+      actions: `<button type="button" class="btn btn-ghost" data-dialog-close>取消</button>`,
+      size: 'sm',
+      onMount(dlg) {
+        const options = [...dlg.querySelectorAll('[data-identity]')];
+        options.forEach((btn) => btn.addEventListener('click', () => onPick(btn.dataset.identity)));
+        const target = dlg.querySelector('[data-identity][aria-pressed="true"]') || options[0];
+        if (target) target.focus();
+      },
+    });
   }
 
-  function drawerTimeline(eq) {
-    const events = [];
-    state.borrows.filter(b => b.equipmentId === eq.id).forEach(b => {
-      events.push({
-        date: b.borrowDate, kind: '借用', cls: 'info',
-        title: `${b.borrower} 借用${b.department ? ` · ${b.department}` : ''}`,
-        desc: `借出 ${b.borrowDate} · 应还 ${b.dueDate}${b.returnDate ? ` · 已归还` : ''}`,
-      });
-      if (b.returnDate) events.push({
-        date: b.returnDate, kind: '归还', cls: 'ok',
-        title: `${b.borrower} 归还设备`, desc: `实际归还 ${b.returnDate}`,
-      });
+  function requireBorrower(action) {
+    const identity = getIdentity();
+    if (identity && identity.role === 'borrower') { action(); return; }
+    openIdentityDialog({
+      mode: 'borrower',
+      onPick(key) {
+        setIdentity(key);
+        closeDialog();
+        action();
+      },
     });
-    state.maintenance.filter(m => m.equipmentId === eq.id).forEach(m => {
-      const st = MAINT_STATUS[m.status] || MAINT_STATUS.planned;
-      events.push({
-        date: m.completedDate || m.date, kind: m.type, cls: MAINT_TYPE_CLS[m.type] || 'info',
-        title: `${m.type} · ${st.label}`,
-        desc: `${m.date}${m.completedDate ? ` → ${m.completedDate}` : ''} · ${m.technician || '未指派人员'}${m.cost ? ` · ${fmtMoney(m.cost)}` : ''}`,
-      });
-    });
-    events.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    if (!events.length) return '<p class="drawer-empty">这台设备还没有借用或维护记录。</p>';
-    return `<ol class="timeline">${events.slice(0, 6).map(ev => `
-      <li class="timeline-item">
-        <span class="tl-dot ${ev.cls}"></span>
-        <div class="tl-main">
-          <div class="tl-top"><span class="tl-kind ${ev.cls}">${esc(ev.kind)}</span><span class="tl-date mono">${esc(ev.date)}</span></div>
-          <div class="tl-title">${esc(ev.title)}</div>
-          <div class="tl-desc">${esc(ev.desc)}</div>
-        </div>
-      </li>`).join('')}</ol>`;
+  }
+
+  function openMobileMenu() {
+    const body = `<div class="mobile-menu-list">
+      <a href="#/equipment">设备目录 ${icon('chevronRight', 18)}</a>
+      <a href="#/" data-scroll="how">借用流程 ${icon('chevronRight', 18)}</a>
+      <a href="#/borrowings">我的借用 ${icon('chevronRight', 18)}</a>
+      <a href="#/admin">管理端 ${icon('chevronRight', 18)}</a>
+      <a href="#/equipment">浏览设备 ${icon('chevronRight', 18)}</a>
+    </div>`;
+    openDialog({ title: '导航', size: 'sm', body, actions: '', onMount(dlg) { const first = dlg.querySelector('.mobile-menu-list a'); if (first) first.focus(); } });
   }
 
   function openEquipmentDrawer(id) {
-    if (!drawerRoot) return;
-    const e = eqById(id);
-    if (!e) { toast('设备不存在或已被删除', 'warn'); return; }
-    const st = EQ_STATUS[e.status] || EQ_STATUS.available;
-    const cal = calibrationInfo(e);
-    const catColor = CATEGORY_COLORS[e.category] || CATEGORY_COLORS['其他'];
-    const active = activeBorrowOf(e.id);
-    const calWarn = !!(cal && cal.level !== 'ok');
-    const calText = e.calibrationDue ? `${e.calibrationDue}${calWarn ? `（${cal.label}）` : ''}` : '无需校准 / 未设置';
-    const kv = (label, value, cls = '') => `<div class="kv-item${cls ? ' ' + cls : ''}"><dt>${label}</dt><dd>${value}</dd></div>`;
-    const borrowHTML = active
-      ? `<div class="borrow-now">
-           ${avatar(active.borrower, 36)}
-           <div class="borrow-info"><b>${esc(active.borrower)} 正在使用</b><span>${esc(active.department || '未填写部门')} · 借出 ${esc(active.borrowDate)} · 应还 ${esc(active.dueDate)}</span></div>
-           <span class="badge ${borrowInfo(active).cls}"><i class="dot"></i>${esc(borrowInfo(active).label)}</span>
-         </div>`
-      : `<p class="drawer-empty">${e.status === 'available' ? '当前未被借用，可登记借用。' : e.status === 'maintenance' ? '设备正在维修保养中，暂不可借用。' : '设备已停用，不参与借用。'}</p>`;
-    const actions = [
-      e.status === 'available' ? `<button type="button" class="btn primary sm" data-action="drawer-borrow" data-id="${esc(e.id)}">${icon('borrow', 15)}<span>登记借用</span></button>` : '',
-      `<button type="button" class="btn ghost sm" data-action="drawer-edit" data-id="${esc(e.id)}">${icon('edit', 15)}<span>编辑档案</span></button>`,
-      `<button type="button" class="btn ghost sm" data-drawer-close>关闭</button>`,
-    ].join('');
-
-    drawerRoot.innerHTML = `
-      <div class="drawer-backdrop" data-drawer-backdrop>
-        <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
-          <header class="drawer-head">
-            <div class="drawer-head-main">
-              <span class="drawer-kicker mono">设备档案 · ${esc(e.id)}</span>
-              <h3 id="drawerTitle">${esc(e.name)}</h3>
-              <div class="drawer-tags">
-                ${statusBadge(st.cls, st.label)}
-                <span class="cat-tag"><i style="background:${catColor}"></i>${esc(e.category)}</span>
-                ${e.model ? `<span class="drawer-model mono">${esc(e.model)}</span>` : ''}
-              </div>
-            </div>
-            <button type="button" class="icon-btn" data-drawer-close aria-label="关闭设备详情">${icon('x', 18)}</button>
-          </header>
-          <div class="drawer-body">
-            ${calWarn ? `<div class="drawer-alert ${cal.level}">${icon('clock', 16)}<span>校准提醒：${esc(cal.label)}（到期日 ${esc(e.calibrationDue)}）</span></div>` : ''}
-            <section class="drawer-sec">
-              <h4>基本信息</h4>
-              <dl class="kv-grid">
-                ${kv('存放位置', esc(e.location || '—'))}
-                ${kv('负责人', esc(e.owner || '—'))}
-                ${kv('出厂编号', `<span class="mono">${esc(e.serial || '—')}</span>`)}
-                ${kv('购置日期', esc(e.purchaseDate || '—'))}
-                ${kv('购置金额', e.price ? fmtMoney(e.price) : '—')}
-                ${kv('校准到期', esc(calText), cal && cal.level === 'overdue' ? 'warn' : calWarn ? 'soon' : '')}
-                ${e.note ? kv('备注', esc(e.note), 'full') : ''}
-              </dl>
-            </section>
-            <section class="drawer-sec">
-              <h4>当前借用</h4>
-              ${borrowHTML}
-            </section>
-            <section class="drawer-sec">
-              <h4>最近记录 <span class="drawer-count">${state.borrows.filter(b => b.equipmentId === e.id).length} 条借用 · ${state.maintenance.filter(m => m.equipmentId === e.id).length} 条维护</span></h4>
-              ${drawerTimeline(e)}
-            </section>
-          </div>
-          <footer class="drawer-foot">${actions}</footer>
-        </aside>
-      </div>`;
-    const bd = drawerRoot.querySelector('.drawer-backdrop');
-    document.body.classList.add('drawer-open');
-    drawerOpen = true;
-    requestAnimationFrame(() => bd.classList.add('show'));
-    const panel = bd.querySelector('.drawer');
-    if (panel) panel.focus({ preventScroll: true });
-    bd.addEventListener('mousedown', (ev) => { if (ev.target === bd) closeDrawer(); });
-    bd.querySelectorAll('[data-drawer-close]').forEach((b) => b.addEventListener('click', closeDrawer));
+    const eq = findEquipment(id);
+    if (!eq) { toast('设备不存在或已被移除', 'error'); return; }
+    const st = equipmentStatus(eq);
+    const borrow = currentBorrow(eq.id);
+    const maint = ongoingMaintenance(eq.id);
+    const statusHTML = equipStatusHTML(st.key, true);
+    const body = `
+      <figure class="drawer-media"><img src="${esc(eq.image)}" width="1200" height="900" alt="${esc(eq.name)}（${esc(eq.model)}）设备图"></figure>
+      <section class="drawer-section">
+        <h3>设备信息</h3>
+        <dl class="spec-grid">
+          <div class="spec-item"><dt>资产编号</dt><dd><span class="asset-plate">${esc(eq.id)}</span></dd></div>
+          <div class="spec-item"><dt>型号</dt><dd>${esc(eq.model)}</dd></div>
+          <div class="spec-item"><dt>分类</dt><dd>${esc(eq.category)}</dd></div>
+          <div class="spec-item"><dt>存放位置</dt><dd>${esc(eq.location)}</dd></div>
+          <div class="spec-item"><dt>负责人</dt><dd>${esc(eq.owner)}</dd></div>
+          <div class="spec-item"><dt>当前状态</dt><dd>${statusHTML}</dd></div>
+        </dl>
+      </section>
+      <section class="drawer-section">
+        <h3>当前借用</h3>
+        ${borrow
+          ? `<dl class="spec-grid">
+              <div class="spec-item"><dt>借用人</dt><dd>${esc(borrow.borrower)} · ${esc(borrow.department)}</dd></div>
+              <div class="spec-item"><dt>应还时间</dt><dd>${esc(formatDateTimeCN(borrow.end))}${parseLocal(borrow.end) < new Date() ? `（已逾期 ${daysOverdue(borrow.end)} 天）` : ''}</dd></div>
+              <div class="spec-item"><dt>用途</dt><dd>${esc(borrow.purpose)}</dd></div>
+            </dl>`
+          : `<p>当前没有借用中的记录。</p>`}
+      </section>
+      ${maint ? `<section class="drawer-section"><h3>维护说明</h3><p>自 ${esc(formatDateTimeCN(maint.start))} 起维护中。${esc(maint.note || '维护说明 [待确认]')}</p></section>` : ''}
+    `;
+    const actionButtons = [];
+    if (st.key === 'available') actionButtons.push(`<button type="button" class="btn btn-ghost" data-action="set-maintenance" data-id="${esc(eq.id)}">设为维护中</button>`);
+    if (borrow) actionButtons.push(`<button type="button" class="btn btn-secondary" data-action="request-return" data-id="${esc(borrow.id)}">登记归还</button>`);
+    if (st.key === 'maintenance' && maint) actionButtons.push(`<button type="button" class="btn btn-secondary" data-action="end-maintenance" data-id="${esc(maint.id)}">结束维护</button>`);
+    actionButtons.push(`<a class="btn btn-secondary" href="#/equipment/${encodeURIComponent(eq.id)}">查看设备</a>`);
+    openDialog({
+      variant: 'drawer',
+      title: esc(eq.name),
+      description: `${statusHTML}<span class="asset-plate">${esc(eq.id)}</span>`,
+      body,
+      actions: actionButtons.join(''),
+    });
   }
 
   /* ========================================================
-     八、通用片段
+     六、页面渲染 · 首页
      ======================================================== */
-  function emptyState({ iconName = 'inbox', title, desc = '', action = '' }) {
-    return `<div class="empty">
-      <div class="empty-icon">${icon(iconName, 26)}</div>
-      <h3>${esc(title)}</h3>
-      ${desc ? `<p>${esc(desc)}</p>` : ''}
-      ${action}
+  function equipTileHTML(e, feature = false) {
+    const st = equipmentStatus(e);
+    return `<a class="device-tile${feature ? ' device-tile-feature' : ''}" href="#/equipment/${encodeURIComponent(e.id)}">
+      <div class="device-tile-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）设备图" ${feature ? 'fetchpriority="low"' : 'loading="lazy"'}></div>
+      <div class="device-tile-body">
+        <h3 class="device-tile-title">${esc(e.name)}</h3>
+        <p class="device-tile-model">${esc(e.model)}</p>
+        <div class="device-tile-meta">
+          ${equipStatusHTML(st.key, true)}
+          <span class="device-tile-loc">${icon('mapPin', 15)}<span>${esc(e.location)}</span></span>
+          <span class="device-tile-earliest">${esc(earliestText(e))}</span>
+        </div>
+      </div>
+    </a>`;
+  }
+
+  function viewHome() {
+    const featured = ['SB-1001', 'SB-1007', 'SB-1009'].map(findEquipment).filter(Boolean);
+    const main = featured[0];
+    const side = featured.slice(1);
+    return `<div class="home">
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <h1 id="heroTitle">借一台设备，<br>做完这次实验</h1>
+            <p class="hero-lede">查看实验室仪器的位置、状态与未来 14 天档期，提交预约，审核通过后到指定实验室取用。</p>
+            <div class="hero-actions">
+              <a class="btn btn-primary btn-lg" href="#/equipment">浏览设备</a>
+              <a class="btn btn-secondary btn-lg" href="#/" data-scroll="how">查看借用流程</a>
+            </div>
+          </div>
+          <figure class="hero-media">
+            <img src="assets/img/hero.svg" width="1600" height="900" alt="实验室台面上的一台高效液相色谱仪" fetchpriority="high">
+          </figure>
+        </div>
+      </section>
+
+      <section class="section surface" id="how" aria-labelledby="howTitle">
+        <div class="container">
+          <div class="section-head">
+            <h2 class="section-title" id="howTitle">借用流程</h2>
+            <p class="section-lede">从查看档期到归还，三步完成。</p>
+          </div>
+          <ol class="steps">
+            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">1</span><h3>选设备与时间</h3><p>在设备目录查看位置、状态与未来 14 天档期，选定取用和归还时间。</p></div></li>
+            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">2</span><h3>提交预约</h3><p>填写使用人与用途并核对摘要；管理员审核通过后，状态变为「待取用」。</p></div></li>
+            <li class="step"><div class="step-body"><span class="step-no" aria-hidden="true">3</span><h3>取用与归还</h3><p>到设备所在实验室登记取用，用毕后在「我的借用」登记归还。</p></div></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" id="featured" aria-labelledby="featuredTitle">
+        <div class="container">
+          <div class="section-head-row">
+            <div class="section-head"><h2 class="section-title" id="featuredTitle">精选设备</h2></div>
+            <a class="text-link" href="#/equipment">查看全部设备 ${icon('chevronRight', 16)}</a>
+          </div>
+          <div class="featured-grid">
+            ${main ? equipTileHTML(main, true) : ''}
+            <div class="featured-side">${side.map((e) => equipTileHTML(e)).join('')}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section surface" id="trust" aria-labelledby="trustTitle">
+        <div class="container">
+          <div class="trust-grid">
+            <div>
+              <h2 class="section-title" id="trustTitle">借得明白，还得清楚</h2>
+              <p class="section-lede">每台设备都有可核对的资产编号、位置和负责人；预约、审核、取用与归还记录保存在同一处。</p>
+            </div>
+            <div class="trust-points">
+              <div class="trust-point">${icon('clipboard', 22)}<div><strong>资产编号统一</strong><span>同一台设备在目录、详情、预约摘要和借用记录中使用同一个编号。</span></div></div>
+              <div class="trust-point">${icon('calendar', 22)}<div><strong>先看档期再提交</strong><span>提交前可看到已占用时段，时间冲突会当场提示，不会产生重复预约。</span></div></div>
+              <div class="trust-point">${icon('shield', 22)}<div><strong>数据留在本机</strong><span>演示环境的预约与借用记录保存在当前浏览器，不连接真实账户或支付。</span></div></div>
+            </div>
+          </div>
+          <div class="rules-block" id="rules">
+            <h3>借用规则</h3>
+            <dl class="rules-list">
+              <div class="rule-row"><dt>培训或认证要求</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              <div class="rule-row"><dt>押金</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              <div class="rule-row"><dt>导师审批</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              <div class="rule-row"><dt>借期上限与续借</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              <div class="rule-row"><dt>逾期规则</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              <div class="rule-row"><dt>联系方式</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+            </dl>
+            <p class="note-line">规则由实验室确认后生效。演示环境中的预约提交后进入「待审核」，由管理员通过或拒绝。</p>
+          </div>
+        </div>
+      </section>
     </div>`;
   }
 
-  function statusBadge(cls, label) {
-    return `<span class="badge ${cls}"><i class="dot"></i>${esc(label)}</span>`;
-  }
-
   /* ========================================================
-     九、渲染 · 导航与路由
+     七、页面渲染 · 设备目录
      ======================================================== */
-  function renderNav() {
-    document.querySelectorAll('.nav-item').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.view === state.view);
-    });
-    const overdue = state.borrows.filter(b => borrowInfo(b).key === 'overdue').length;
-    const activeBorrows = state.borrows.filter(b => !b.returnDate).length;
-    const ongoing = state.maintenance.filter(m => m.status === 'ongoing').length;
-
-    document.getElementById('navCountEquipment').textContent = state.equipment.length;
-    const bCount = document.getElementById('navCountBorrow');
-    bCount.textContent = activeBorrows || '';
-    bCount.classList.toggle('warn', overdue > 0);
-    document.getElementById('navCountMaintenance').textContent = ongoing || '';
-  }
-
-  function renderAll() {
-    renderNav();
-    const todayLabel = document.getElementById('todayLabel');
-    if (todayLabel) todayLabel.textContent = formatTodayCN();
-    const meta = VIEW_META[state.view] || VIEW_META.dashboard;
-    document.getElementById('pageTitle').textContent = meta.title;
-    document.getElementById('pageSubtitle').textContent = meta.sub;
-    document.title = `${meta.title} · LabEquip 实验室设备管理`;
-
-    document.querySelectorAll('.view').forEach(v => {
-      v.classList.toggle('active', v.id === `view-${state.view}`);
-    });
-    document.body.dataset.view = state.view;
-    const gsInput = document.getElementById('globalSearch');
-    if (gsInput && document.activeElement !== gsInput) {
-      gsInput.value = state.view === 'equipment' ? (state.filters.equipment.q || '') : '';
-    }
-
-    if (state.view === 'dashboard') renderDashboard();
-    else if (state.view === 'stats') renderStats();
-    else if (state.view === 'equipment') renderEquipment();
-    else if (state.view === 'borrow') renderBorrow();
-    else if (state.view === 'maintenance') renderMaintenance();
-  }
-
-  function viewFromHash() {
-    const m = location.hash.match(/^#\/([a-z]+)/);
-    return m && VIEW_META[m[1]] ? m[1] : 'dashboard';
-  }
-
-  function navigate(view) {
-    if (!VIEW_META[view]) view = 'dashboard';
-    closeSidebar();
-    const target = `#/${view}`;
-    if (location.hash === target) {
-      state.view = view;
-      renderAll();
-    } else {
-      location.hash = target;
-    }
-    window.scrollTo({ top: 0 });
-  }
-
-  /* ========================================================
-     十、渲染 · 工作台
-     ======================================================== */
-  function donutSVG(data, total) {
-    const r = 54, cx = 70, cy = 70, C = 2 * Math.PI * r;
-    let acc = 0;
-    const circles = data.map(d => {
-      const len = total ? (d.value / total) * C : 0;
-      const gap = data.length > 1 ? Math.min(4, len * 0.35) : 0;
-      const dash = Math.max(len - gap, 0.6);
-      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${d.color}" stroke-width="15" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}"/>`;
-      acc += len;
-      return seg;
-    }).join('');
-    return `<svg viewBox="0 0 140 140" role="img" aria-label="设备分类分布环形图">
-      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#EEF1F5" stroke-width="15"/>
-      <g transform="rotate(-90 ${cx} ${cy})">${circles}</g>
-    </svg>`;
-  }
-
-  /* 点阵迷你趋势图：点 5px + 间距 3px = 8px 栅格节距；values 为每列亮起的点数（0–rows） */
-  function renderDots(el, values, rows = 5) {
-    if (!el) return;
-    el.style.gridTemplateColumns = `repeat(${values.length}, 5px)`;
-    let html = '';
-    for (const v of values) {
-      for (let r = 0; r < rows; r++) html += `<i${r >= rows - v ? ' class="on"' : ''}></i>`;
-    }
-    el.innerHTML = html;
-  }
-
-  /** 待办队列：每条包含真实状态、对象、依据和下一步动作 */
-  function buildReminders() {
-    const today = todayStr();
-    const items = [];
-
-    // 1. 逾期未还
-    state.borrows.filter(b => borrowInfo(b).key === 'overdue').forEach(b => {
-      const diff = daysBetween(today, b.dueDate);
-      items.push({
-        rank: 1, tag: '逾期未还', tagCls: 'bad', action: 'return', borrowId: b.id, eqId: b.equipmentId,
-        title: `${eqName(b.equipmentId)} · ${b.borrower}`,
-        desc: `应还 ${b.dueDate}，已逾期 ${-diff} 天${b.department ? ` · ${b.department}` : ''}`,
-      });
-    });
-
-    // 2. 校准到期
-    state.equipment.forEach(e => {
-      const c = calibrationInfo(e);
-      if (!c) return;
-      if (c.level === 'overdue') {
-        items.push({
-          rank: 2, tag: '校准逾期', tagCls: 'bad', action: 'view-equipment', eqId: e.id,
-          title: e.name,
-          desc: `${e.location || '未填写位置'} · ${e.calibrationDue} 到期，已逾期 ${-c.diff} 天`,
-        });
-      } else if (c.level === 'soon') {
-        items.push({
-          rank: 4, tag: '校准临期', tagCls: 'warn', action: 'view-equipment', eqId: e.id,
-          title: e.name,
-          desc: `${e.location || '未填写位置'} · ${c.diff === 0 ? '今天到期' : `${c.diff} 天后到期`}（${e.calibrationDue}）`,
-        });
-      }
-    });
-
-    // 3. 维护任务
-    state.maintenance.forEach(m => {
-      if (m.status === 'ongoing') {
-        items.push({
-          rank: 6, tag: `${m.type}进行中`, tagCls: 'info', action: 'view-maint', tab: 'ongoing',
-          title: `${eqName(m.equipmentId)} · ${m.type}`,
-          desc: `${m.technician || '未指派人员'} · 自 ${m.date} 开始`,
-        });
-      } else if (m.status === 'planned') {
-        const diff = daysBetween(today, m.date);
-        if (diff < 0) {
-          items.push({
-            rank: 3, tag: '计划超期', tagCls: 'bad', action: 'view-maint', tab: 'planned',
-            title: `${eqName(m.equipmentId)} · ${m.type}`,
-            desc: `计划 ${m.date}，已超过 ${-diff} 天尚未开始`,
-          });
-        } else if (diff <= 14) {
-          items.push({
-            rank: 5, tag: '计划临近', tagCls: 'info', action: 'view-maint', tab: 'planned',
-            title: `${eqName(m.equipmentId)} · ${m.type}`,
-            desc: `${m.technician || '未指派人员'} · 计划 ${m.date}（${diff === 0 ? '今天' : `${diff} 天后`}）`,
-          });
-        }
-      }
-    });
-
-    return items.sort((a, b) => a.rank - b.rank);
-  }
-
-  function renderDashboard() {
-    const el = document.getElementById('view-dashboard');
-    const eq = state.equipment;
-
-    const total = eq.length;
-    const available = eq.filter(e => e.status === 'available').length;
-    const borrowed = eq.filter(e => e.status === 'borrowed').length;
-    const maintenance = eq.filter(e => e.status === 'maintenance').length;
-
-    const reminders = buildReminders();
-    const overdueTasks = reminders.filter(it => it.tagCls === 'bad').length;
-
-    /* 设备清单：按“需关注程度”排序——逾期借用 > 维修中 > 空闲但校准异常 > 正常借出 > 正常空闲 > 停用；同档按校准到期升序 */
-    const activeBorrowOfId = (id) => state.borrows.find(b => b.equipmentId === id && !b.returnDate);
-    const overdueBorrowOfId = (id) => state.borrows.find(b => b.equipmentId === id && !b.returnDate && borrowInfo(b).key === 'overdue');
-    function attentionRank(e) {
-      const c = calibrationInfo(e);
-      if (e.status === 'borrowed' && overdueBorrowOfId(e.id)) return 1;
-      if (e.status === 'maintenance') return 2;
-      if (e.status === 'available' && c && c.level !== 'ok') return 3;
-      if (e.status === 'borrowed') return 4;
-      if (e.status === 'available') return 5;
-      return 6;
-    }
-    const calTs = (e) => (e.calibrationDue ? String(e.calibrationDue) : '9999-99-99');
-    const ordered = [...eq].sort((a, b) => attentionRank(a) - attentionRank(b) || calTs(a).localeCompare(calTs(b)) || a.id.localeCompare(b.id));
-
-    function statusCell(e) {
-      const st = EQ_STATUS[e.status] || EQ_STATUS.available;
-      return statusBadge(st.cls, st.label);
-    }
-    function calCell(e) {
-      if (!e.calibrationDue) return '<span class="muted">—</span>';
-      const c = calibrationInfo(e);
-      if (c && c.level === 'overdue') return `<div class="cal-date">${esc(e.calibrationDue)}</div><div class="cal-note overdue">${esc(c.label)}</div>`;
-      if (c && c.level === 'soon') return `<div class="cal-date">${esc(e.calibrationDue)}</div><div class="cal-note soon">${esc(c.label)}</div>`;
-      return `<div class="cal-date">${esc(e.calibrationDue)}</div>`;
-    }
-    function occCell(e) {
-      const ab = activeBorrowOfId(e.id);
-      if (ab) {
-        const info = borrowInfo(ab);
-        const over = info.key === 'overdue';
-        return `<div class="cell-title">${esc(ab.borrower)}</div><div class="cell-sub">应还 ${esc(ab.dueDate)}${over ? ` · <span class="text-danger fw-600">${esc(info.label)}</span>` : ''}</div>`;
-      }
-      const om = ongoingMaintOf(e.id);
-      if (om) {
-        return `<div class="cell-title">${esc(om.technician || '未指派人员')}</div><div class="cell-sub">${esc(om.type)}进行中 · 自 ${esc(om.date)}</div>`;
-      }
-      return `<div class="cell-title">${esc(e.owner || '—')}</div><div class="cell-sub">负责人</div>`;
-    }
-    function rowActions(e) {
-      const ab = activeBorrowOfId(e.id);
-      let primary = '';
-      if (e.status === 'available') primary = `<button type="button" class="btn soft sm" data-action="borrow-equipment" data-id="${esc(e.id)}">登记借用</button>`;
-      else if (ab) primary = `<button type="button" class="btn ghost sm" data-action="borrow-return" data-id="${esc(ab.id)}">登记归还</button>`;
-      return `<div class="row-actions">${primary}<button type="button" class="btn ghost sm" data-action="equipment-view" data-id="${esc(e.id)}">详情</button></div>`;
-    }
-
-    const wbRows = ordered.map(e => {
-      const ab = activeBorrowOfId(e.id);
-      const hay = [e.id, e.name, e.model, e.category, e.location, e.owner, e.serial, e.note,
-        ...(ab ? [ab.borrower, ab.department || ''] : [])].join(' ').toLowerCase();
-      return `<tr class="row-click" data-action="equipment-view" data-id="${esc(e.id)}" data-status="${esc(e.status)}" data-text="${esc(hay)}" title="查看「${esc(e.name)}」完整档案">
-        <td>
-          <div class="cell-title">${esc(e.name)}</div>
-          <div class="cell-sub"><span class="mono">${esc(e.id)}</span>${e.location ? `<span class="sep">·</span><span>${esc(e.location)}</span>` : ''}</div>
-        </td>
-        <td>${statusCell(e)}</td>
-        <td>${calCell(e)}</td>
-        <td>${occCell(e)}</td>
-        <td>${rowActions(e)}</td>
-      </tr>`;
-    }).join('');
-
-    /* 待办队列：每条带对象、依据与直接动作 */
-    const taskHTML = reminders.length
-      ? `<ul class="task-list">${reminders.map(it => {
-          let act = '';
-          if (it.action === 'return') act = `<button type="button" class="btn ghost sm" data-action="borrow-return" data-id="${esc(it.borrowId)}">登记归还</button>`;
-          else if (it.action === 'view-equipment') act = `<button type="button" class="btn ghost sm" data-action="equipment-view" data-id="${esc(it.eqId)}">查看设备</button>`;
-          else if (it.action === 'view-maint') act = `<button type="button" class="btn ghost sm" data-goto="maintenance" data-tab="${esc(it.tab || 'all')}">查看工单</button>`;
-          return `<li class="task">
-            <span class="tag ${it.tagCls}">${esc(it.tag)}</span>
-            <div class="task-main"><b>${esc(it.title)}</b><p>${esc(it.desc)}</p></div>
-            ${act ? `<div class="task-act">${act}</div>` : ''}
-          </li>`;
-        }).join('')}</ul>`
-      : `<div class="task-empty">${icon('checkCircle', 18)}<span>今天没有待办</span></div>`;
-
-    const dayline = reminders.length
-      ? `<p>今天有 <b class="num">${reminders.length}</b> 项待办${overdueTasks ? `，其中 <span class="tag bad">${overdueTasks} 项已超期</span>` : ''}</p>`
-      : `<p>今天没有待办</p>`;
-
-    el.innerHTML = `
-      <div class="dayline">
-        ${dayline}
-        <button type="button" class="card-link" data-goto="stats">查看资产统计</button>
-      </div>
-
-      <div class="wb-grid">
-        <section class="card wb-card" aria-label="设备清单">
-          <div class="wb-head">
-            <div>
-              <h2 class="card-title">设备清单</h2>
-              <p class="card-sub">优先显示借用逾期、维修保养与校准异常设备</p>
-            </div>
-            <div class="wb-tools">
-              <div class="tabs" id="wbTabs" role="tablist" aria-label="按状态筛选设备">
-                ${[['all', '全部', total], ['available', '空闲可用', available], ['borrowed', '借出中', borrowed], ['maintenance', '维修保养', maintenance]].map(([k, label, count]) => `<button type="button" class="tab${k === 'all' ? ' active' : ''}" role="tab" aria-selected="${k === 'all'}" data-wb-tab="${k}">${label} <span class="tab-count">${count}</span></button>`).join('')}
-              </div>
-              <label class="search-box wb-search">
-                ${icon('search', 15)}
-                <input id="wbSearch" type="search" placeholder="搜索设备、编号、位置或借用人" aria-label="搜索设备清单" autocomplete="off" />
-              </label>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table class="data wb-table">
-              <thead>
-                <tr><th>设备与位置</th><th>状态</th><th>校准到期</th><th>当前借用 / 负责人</th><th class="th-actions">操作</th></tr>
-              </thead>
-              <tbody id="wbBody">${wbRows}</tbody>
-            </table>
-          </div>
-          <div class="wb-foot"><span id="wbCount">显示 ${ordered.length} / ${total} 台设备</span></div>
-        </section>
-
-        <section class="card task-card" aria-label="待办">
-          <div class="wb-head task-head">
-            <h2 class="card-title">待办 <span class="count-pill">${reminders.length}</span></h2>
-          </div>
-          ${taskHTML}
-        </section>
-      </div>`;
-
-    /* 设备清单筛选与搜索 */
-    let wbFilter = 'all';
-    let wbQuery = '';
-    const wbTabs = document.getElementById('wbTabs');
-    const wbSearch = document.getElementById('wbSearch');
-    const wbBody = document.getElementById('wbBody');
-    const wbCount = document.getElementById('wbCount');
-
-    function applyWorkbench() {
-      const q = wbQuery.trim().toLowerCase();
-      let shown = 0;
-      wbBody.querySelectorAll('tr[data-status]').forEach((tr) => {
-        const ok = (wbFilter === 'all' || tr.dataset.status === wbFilter) && (!q || tr.dataset.text.includes(q));
-        tr.hidden = !ok;
-        if (ok) shown++;
-      });
-      wbCount.textContent = (wbFilter === 'all' && !q)
-        ? `显示 ${ordered.length} / ${total} 台设备`
-        : `筛选结果 ${shown} 台 · 共 ${total} 台`;
-      let empty = wbBody.querySelector('.wb-empty-row');
-      if (!shown) {
-        if (!empty) {
-          empty = document.createElement('tr');
-          empty.className = 'wb-empty-row';
-          empty.innerHTML = `<td colspan="5"><div class="empty wb-empty"><h3>没有符合条件的设备</h3><p>试试更换关键词或切换状态标签</p><button type="button" class="btn soft sm" data-wb-reset>清除筛选</button></div></td>`;
-          wbBody.appendChild(empty);
-        }
-      } else if (empty) empty.remove();
-    }
-    wbTabs.addEventListener('click', (ev) => {
-      const btn = ev.target.closest('[data-wb-tab]');
-      if (!btn || btn.dataset.wbTab === wbFilter) return;
-      wbFilter = btn.dataset.wbTab;
-      wbTabs.querySelectorAll('[data-wb-tab]').forEach((b) => {
-        const on = b.dataset.wbTab === wbFilter;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-selected', String(on));
-      });
-      applyWorkbench();
-    });
-    wbSearch.addEventListener('input', () => { wbQuery = wbSearch.value; applyWorkbench(); });
-    wbBody.addEventListener('click', (ev) => {
-      if (!ev.target.closest('[data-wb-reset]')) return;
-      wbFilter = 'all'; wbQuery = ''; wbSearch.value = '';
-      wbTabs.querySelectorAll('[data-wb-tab]').forEach((b) => {
-        const on = b.dataset.wbTab === 'all';
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-selected', String(on));
-      });
-      const empty = wbBody.querySelector('.wb-empty-row');
-      if (empty) empty.remove();
-      applyWorkbench();
+  function sortedEquipment() {
+    const rank = { available: 0, borrowed: 1, maintenance: 2 };
+    return [...state.data.equipment].sort((a, b) => {
+      const ra = rank[equipmentStatus(a).key];
+      const rb = rank[equipmentStatus(b).key];
+      return ra - rb || a.name.localeCompare(b.name, 'zh-CN');
     });
   }
 
-  /* ========================================================
-     十·补、渲染 · 资产统计（资产总值、借还流转、分类与区域分布）
-     ======================================================== */
-  function renderStats() {
-    const el = document.getElementById('view-stats');
-    const today = todayStr();
-    const eq = state.equipment;
-
-    const total = eq.length;
-    const available = eq.filter(e => e.status === 'available').length;
-    const retired = eq.filter(e => e.status === 'retired').length;
-    const totalValue = eq.filter(e => e.status !== 'retired').reduce((s, e) => s + (Number(e.price) || 0), 0);
-    const availRate = total ? Math.round((available / total) * 100) : 0;
-
-    const overdueBorrows = state.borrows.filter(b => borrowInfo(b).key === 'overdue').length;
-    const ongoingMaint = state.maintenance.filter(m => m.status === 'ongoing').length;
-    const returnedCount = state.borrows.filter(b => b.returnDate).length;
-    const totalBorrows = state.borrows.length || 1;
-    const returnedPct = Math.round((returnedCount / totalBorrows) * 100);
-    const overduePct = overdueBorrows ? Math.max(4, Math.round((overdueBorrows / totalBorrows) * 100)) : 0;
-
-    const series14 = [];
-    for (let d = 13; d >= 0; d--) {
-      const ref = shiftDays(-d, today);
-      series14.push(state.borrows.filter(b => String(b.borrowDate) <= ref && (!b.returnDate || String(b.returnDate) > ref)).length);
-    }
-    const maxSeries = Math.max(1, ...series14);
-    const dotValues = series14.map(c => (c === 0 ? 0 : Math.max(1, Math.round((c / maxSeries) * 5))));
-    const activeNow = state.borrows.filter(b => !b.returnDate).length;
-    const assetDisplay = Number(totalValue || 0).toLocaleString('zh-CN');
-
-    /* 分类环图 */
-    const catData = CATEGORIES
-      .map(c => ({ label: c, value: eq.filter(e => e.category === c).length, color: CATEGORY_COLORS[c] }))
-      .filter(d => d.value > 0);
-    const catTotal = catData.reduce((s, d) => s + d.value, 0);
-    const donutHTML = catData.length
-      ? `<div class="donut-wrap">
-          <div class="donut">
-            ${donutSVG(catData, catTotal)}
-            <div class="donut-center"><strong>${catTotal}</strong><span>台设备</span></div>
-          </div>
-          <div class="donut-legend">
-            ${catData.map(d => `<button type="button" class="legend-item" data-goto="equipment" data-category="${esc(d.label)}" title="查看「${esc(d.label)}」设备" aria-label="查看「${esc(d.label)}」设备">
-              <span class="legend-dot" style="background:${d.color}"></span>
-              <span class="legend-name">${esc(d.label)}</span>
-              <span class="legend-val">${d.value} 台</span>
-              <span class="legend-pct">${Math.round((d.value / catTotal) * 100)}%</span>
-            </button>`).join('')}
-          </div>
-        </div>`
-      : `<div class="mini-empty">${icon('box', 24)}<span>暂无设备数据</span></div>`;
-
-    /* 区域分布 */
-    const locMap = new Map();
-    eq.forEach(e => {
-      const loc = e.location || '未填写位置';
-      locMap.set(loc, (locMap.get(loc) || 0) + 1);
-    });
-    const locData = [...locMap.entries()]
-      .map(([label, value]) => ({ label, value }))
-      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label, 'zh-CN'));
-    const maxLoc = Math.max(1, ...locData.map(d => d.value));
-    const barsHTML = locData.length
-      ? `<div class="bar-list">${locData.map(d => `
-          <button type="button" class="bar-row bar-btn" data-goto="equipment" data-q="${esc(d.label)}" title="查看位于「${esc(d.label)}」的设备">
-            <span class="bar-meta"><span>${esc(d.label)}</span><b>${d.value} 台</b></span>
-            <span class="bar-track"><span class="bar-fill" style="width:${((d.value / maxLoc) * 100).toFixed(1)}%"></span></span>
-          </button>`).join('')}</div>`
-      : `<div class="mini-empty">${icon('box', 24)}<span>暂无位置数据</span></div>`;
-
-    el.innerHTML = `
-      <div class="stats-nav">
-        <button type="button" class="card-link" data-goto="dashboard">← 返回工作台</button>
-      </div>
-      <div class="overview-row">
-        <article class="card balance-card" aria-label="在用资产总值">
-          <div class="balance-main">
-            <div class="balance-top">
-              <span class="metric-label">在用资产总值</span>
-              <span class="chip-soft">可用率 ${availRate}%</span>
-            </div>
-            <div class="balance-line">
-              <span class="currency">¥</span>
-              <strong class="num" id="assetTotalVal" data-real="${esc(assetDisplay)}" data-mask="••••••••">${state.assetHidden ? '••••••••' : esc(assetDisplay)}</strong>
-              <button type="button" class="eye-btn" id="assetEyeBtn" aria-label="${state.assetHidden ? '显示金额' : '隐藏金额'}" title="${state.assetHidden ? '显示金额' : '隐藏金额'}">${icon(state.assetHidden ? 'eyeOff' : 'eye', 17)}</button>
-            </div>
-            <div class="balance-meta">
-              <div class="meta-item"><span>在册设备</span><b class="num">${total} 台</b></div>
-              <i class="v-sep" aria-hidden="true"></i>
-              <div class="meta-item"><span>空闲可用</span><b class="num">${available} 台</b></div>
-              <i class="v-sep" aria-hidden="true"></i>
-              <div class="meta-item"><span>停用设备</span><b class="num">${retired} 台</b></div>
-            </div>
-          </div>
-          <div class="balance-spark">
-            <div class="spark-top">
-              <span>近 14 天在借设备走势</span>
-              <b class="num">今日在借 ${activeNow} 台</b>
-            </div>
-            <div class="dots" id="borrowDots" role="img" aria-label="近 14 天在借设备走势，今日在借 ${activeNow} 台"></div>
-            <div class="spark-axis"><span>13 天前</span><span>7 天前</span><span>今天</span></div>
-          </div>
-        </article>
-
-        <article class="card flow-card" aria-label="借还流转概览">
-          <div class="card-head-row">
-            <h2 class="card-title">借还流转</h2>
-            <span class="chip-soft">共 ${state.borrows.length} 条记录</span>
-          </div>
-          <div class="flow-list">
-            <div class="flow-item">
-              <div class="flow-top">
-                <span class="flow-label"><i class="flow-dot g" aria-hidden="true"></i>已归还</span>
-                <b class="num flow-amt in">${returnedCount} 次</b>
-              </div>
-              <div class="bar" aria-hidden="true"><i class="fill-green" style="width:${returnedPct}%"></i></div>
-            </div>
-            <div class="flow-item">
-              <div class="flow-top">
-                <span class="flow-label"><i class="flow-dot r" aria-hidden="true"></i>逾期未还</span>
-                <b class="num flow-amt">${overdueBorrows} 条</b>
-              </div>
-              <div class="bar" aria-hidden="true"><i class="fill-red" style="width:${overduePct}%"></i></div>
-            </div>
-          </div>
-          <div class="flow-foot">
-            <div class="flow-net"><span>维修进行中</span><b class="num">${ongoingMaint} 项</b></div>
-            <span class="trend-tag ${overdueBorrows ? 'down' : 'up'}">${overdueBorrows ? `逾期 ${overdueBorrows} 条` : '全部按期'}</span>
-          </div>
-        </article>
-      </div>
-
-      <div class="insight-row">
-        <section class="card dash-card" aria-label="设备分类分布">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">设备分类分布</h2>
-              <p class="card-sub">点击分类查看对应设备</p>
-            </div>
-          </div>
-          ${donutHTML}
-        </section>
-        <section class="card dash-card" aria-label="各区域设备数量">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">各区域设备数量</h2>
-              <p class="card-sub">点击位置查看对应设备</p>
-            </div>
-          </div>
-          ${barsHTML}
-        </section>
-      </div>`;
-
-    renderDots(document.getElementById('borrowDots'), dotValues, 5);
-
-    const eyeBtn = document.getElementById('assetEyeBtn');
-    const totalEl = document.getElementById('assetTotalVal');
-    if (eyeBtn && totalEl) {
-      eyeBtn.addEventListener('click', () => {
-        state.assetHidden = !state.assetHidden;
-        totalEl.textContent = state.assetHidden ? (totalEl.dataset.mask || '••••••••') : totalEl.dataset.real;
-        eyeBtn.innerHTML = icon(state.assetHidden ? 'eyeOff' : 'eye', 17);
-        const label = state.assetHidden ? '显示金额' : '隐藏金额';
-        eyeBtn.setAttribute('aria-label', label);
-        eyeBtn.title = label;
-      });
-    }
-  }
-
-  /* ========================================================
-     十一、渲染 · 设备台账
-     ======================================================== */
   function filteredEquipment() {
-    const f = state.filters.equipment;
+    const f = state.catalog;
     const q = f.q.trim().toLowerCase();
-    return state.equipment.filter(e => {
+    return sortedEquipment().filter((e) => {
+      const st = equipmentStatus(e).key;
+      if (f.availability !== 'all' && st !== f.availability) return false;
       if (f.category && e.category !== f.category) return false;
-      if (f.status && e.status !== f.status) return false;
-      if (f.cal === 'attention') {
-        const c = calibrationInfo(e);
-        if (!c || (c.level !== 'soon' && c.level !== 'overdue')) return false;
-      }
+      if (f.location && e.location !== f.location) return false;
       if (q) {
-        const hay = [e.id, e.name, e.model, e.owner, e.location, e.serial, e.category, e.note].join(' ').toLowerCase();
+        const hay = [e.id, e.name, e.model, e.category, e.location, e.summary, e.owner].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }
 
-  function renderEquipment() {
-    const el = document.getElementById('view-equipment');
-    const f = state.filters.equipment;
-    el.innerHTML = `
-      <div class="card table-card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">设备台账 <span class="count-pill">${state.equipment.length}</span></h2>
-            <p class="card-sub">点击任意行查看完整档案与历史记录</p>
-          </div>
-          <button type="button" class="btn primary" data-action="equipment-add">${icon('plus', 17)}<span>新增设备</span></button>
+  function equipmentCardHTML(e) {
+    const st = equipmentStatus(e);
+    return `<a class="equipment-card" href="#/equipment/${encodeURIComponent(e.id)}">
+      <div class="equipment-card-media"><img src="${esc(e.image)}" width="1200" height="900" alt="${esc(e.name)}（${esc(e.model)}）设备图" loading="lazy"></div>
+      <div class="equipment-card-body">
+        <h2 class="equipment-card-title">${esc(e.name)}</h2>
+        <p class="equipment-card-model">${esc(e.model)}</p>
+        <div class="equipment-card-status-row">
+          ${equipStatusHTML(st.key, true)}
+          <span class="equipment-card-earliest">${esc(earliestText(e))}</span>
         </div>
-        <div class="filter-bar">
-          <label class="search-box">
-            ${icon('search', 17)}
-            <input id="eqSearch" type="search" placeholder="搜索名称、编号、型号、负责人或位置" value="${esc(f.q)}" aria-label="搜索设备" />
-          </label>
-          <select id="eqCategory" class="select" aria-label="按分类筛选">
-            <option value="">全部分类</option>
-            ${CATEGORIES.map(c => `<option value="${esc(c)}"${f.category === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}
-          </select>
-          <select id="eqStatus" class="select" aria-label="按状态筛选">
-            <option value="">全部状态</option>
-            ${Object.entries(EQ_STATUS).map(([k, v]) => `<option value="${k}"${f.status === k ? ' selected' : ''}>${v.label}</option>`).join('')}
-          </select>
-          <select id="eqCal" class="select" aria-label="按校准状态筛选">
-            <option value="">全部校准状态</option>
-            <option value="attention"${f.cal === 'attention' ? ' selected' : ''}>校准提醒（30 天内 / 已逾期）</option>
-          </select>
-          <button type="button" class="btn ghost sm" data-action="equipment-reset" id="eqResetBtn" hidden>${icon('reset', 15)}<span>重置筛选</span></button>
-          <span class="filter-result" id="eqResultCount"></span>
+        <p class="equipment-card-loc">${icon('mapPin', 15)}<span>${esc(e.location)}</span></p>
+        <div class="equipment-card-foot">
+          <span class="asset-plate">${esc(e.id)}</span>
+          ${icon('chevronRight', 18, 'equipment-card-arrow')}
         </div>
-        <div class="table-scroll" id="equipmentTableWrap"></div>
-      </div>`;
-
-    const search = el.querySelector('#eqSearch');
-    search.addEventListener('input', () => {
-      f.q = search.value;
-      renderEquipmentTable();
-    });
-    el.querySelector('#eqCategory').addEventListener('change', e => {
-      f.category = e.target.value;
-      renderEquipmentTable();
-    });
-    el.querySelector('#eqStatus').addEventListener('change', e => {
-      f.status = e.target.value;
-      renderEquipmentTable();
-    });
-    el.querySelector('#eqCal').addEventListener('change', e => {
-      f.cal = e.target.value;
-      renderEquipmentTable();
-    });
-
-    renderEquipmentTable();
+      </div>
+    </a>`;
   }
 
-  function renderEquipmentTable() {
-    const wrap = document.getElementById('equipmentTableWrap');
-    if (!wrap) return;
-    const f = state.filters.equipment;
-    const total = state.equipment.length;
-    const filtering = !!(f.q || f.category || f.status || f.cal);
+  function catalogResultsHTML() {
     const list = filteredEquipment();
-
-    const resetBtn = document.getElementById('eqResetBtn');
-    if (resetBtn) resetBtn.hidden = !filtering;
-    const countEl = document.getElementById('eqResultCount');
-    if (countEl) countEl.textContent = filtering ? `筛选出 ${list.length} / ${total} 台` : '';
-
     if (!list.length) {
-      wrap.innerHTML = emptyState({
-        iconName: 'search',
-        title: total ? '没有找到匹配的设备' : '还没有设备',
-        desc: total ? '试试调整搜索关键词或筛选条件' : '点击「新增设备」登记第一台仪器',
-        action: total ? `<button type="button" class="btn soft sm" data-action="equipment-reset">清空筛选</button>` : '',
-      });
-      return;
-    }
-
-    wrap.innerHTML = `<table class="data">
-      <thead>
-        <tr>
-          <th>设备</th><th>分类</th><th>存放位置</th><th>负责人</th><th>校准到期</th><th>状态</th><th class="th-actions">操作</th>
-        </tr>
-      </thead>
-      <tbody>${list.map(equipmentRow).join('')}</tbody>
-    </table>`;
-  }
-
-  function equipmentRow(e) {
-    const st = EQ_STATUS[e.status] || EQ_STATUS.available;
-    const cal = calibrationInfo(e);
-    let calCell = '<span class="muted">—</span>';
-    if (e.calibrationDue) {
-      const note = cal && cal.level !== 'ok' ? `<div class="cal-note ${cal.level}">${cal.label}</div>` : '';
-      calCell = `<div class="cal-date">${esc(e.calibrationDue)}</div>${note}`;
-    }
-    const catColor = CATEGORY_COLORS[e.category] || CATEGORY_COLORS['其他'];
-
-    return `<tr class="row-click" data-action="equipment-view" data-id="${esc(e.id)}" title="点击查看「${esc(e.name)}」完整档案">
-      <td>
-        <div class="cell-title with-more"><span>${esc(e.name)}</span><span class="row-more" aria-hidden="true">${icon('arrowRight', 13)}</span></div>
-        <div class="cell-sub"><span class="mono">${esc(e.id)}</span>${e.model ? `<span class="sep">·</span><span>${esc(e.model)}</span>` : ''}</div>
-      </td>
-      <td><span class="cat-tag"><i style="background:${catColor}"></i>${esc(e.category)}</span></td>
-      <td>${esc(e.location || '—')}</td>
-      <td>${esc(e.owner || '—')}</td>
-      <td>${calCell}</td>
-      <td>${statusBadge(st.cls, st.label)}</td>
-      <td>
-        <div class="row-actions">
-          <button type="button" class="icon-btn sm act-view" data-action="equipment-view" data-id="${esc(e.id)}" title="查看详情" aria-label="查看 ${esc(e.name)} 详情">${icon('eye', 17)}</button>
-          ${e.status === 'available' ? `<button type="button" class="icon-btn sm act-borrow" data-action="borrow-equipment" data-id="${esc(e.id)}" title="登记借用" aria-label="登记借用 ${esc(e.name)}">${icon('borrow', 17)}</button>` : ''}
-          <button type="button" class="icon-btn sm act-edit" data-action="equipment-edit" data-id="${esc(e.id)}" title="编辑" aria-label="编辑 ${esc(e.name)}">${icon('edit', 17)}</button>
-          <button type="button" class="icon-btn sm act-del" data-action="equipment-delete" data-id="${esc(e.id)}" title="删除" aria-label="删除 ${esc(e.name)}">${icon('trash', 17)}</button>
-        </div>
-      </td>
-    </tr>`;
-  }
-
-  /* ========================================================
-     十二、表单 · 新增 / 编辑设备
-     ======================================================== */
-  function openEquipmentForm(id) {
-    const editing = id ? eqById(id) : null;
-    const isEdit = !!editing;
-    if (isEdit && !editing) { toast('设备不存在或已被删除', 'warn'); return; }
-
-    const e = editing || {
-      name: '', category: '分析仪器', model: '', serial: '', location: '', owner: '',
-      status: 'available', purchaseDate: todayStr(), price: '', calibrationDue: '', note: '',
-    };
-
-    // 借出中 / 维修中的状态由借还、维护流程自动维护
-    const activeBorrow = isEdit ? activeBorrowOf(e.id) : null;
-    const ongoingMaint = isEdit ? ongoingMaintOf(e.id) : null;
-    const lockedStatus = activeBorrow ? 'borrowed' : ongoingMaint ? 'maintenance' : null;
-
-    let statusField;
-    if (lockedStatus) {
-      statusField = `<select class="select" id="f-status" disabled><option selected>${EQ_STATUS[lockedStatus].label}</option></select>
-        <span class="field-hint">该状态${lockedStatus === 'borrowed' ? '由未归还的借用记录' : '由进行中的维护任务'}自动维护，完成后会自动恢复</span>`;
-    } else {
-      const current = e.status === 'retired' ? 'retired' : 'available';
-      statusField = `<select class="select" id="f-status" name="status">
-          <option value="available"${current === 'available' ? ' selected' : ''}>空闲可用</option>
-          <option value="retired"${current === 'retired' ? ' selected' : ''}>已停用</option>
-        </select>
-        <span class="field-hint">借出、维修保养状态由对应流程自动维护</span>`;
-    }
-
-    const locOptions = [...new Set(state.equipment.map(x => x.location).filter(Boolean))]
-      .map(l => `<option value="${esc(l)}"></option>`).join('');
-
-    openModal({
-      title: isEdit ? '编辑设备' : '新增设备',
-      subtitle: isEdit ? `${esc(e.id)} · 修改设备档案信息` : '登记一台新的仪器设备，带 * 的为必填项',
-      size: 'lg',
-      body: `<div class="form-error" role="alert"></div>
-        <div class="form-grid">
-          <div class="field">
-            <label for="f-name">设备名称 <span class="req">*</span></label>
-            <input class="input" id="f-name" name="name" maxlength="40" placeholder="如：高效液相色谱仪" value="${esc(e.name)}" />
-          </div>
-          <div class="field">
-            <label for="f-category">设备分类 <span class="req">*</span></label>
-            <select class="select" id="f-category" name="category">
-              ${CATEGORIES.map(c => `<option${e.category === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label for="f-model">规格型号</label>
-            <input class="input" id="f-model" name="model" maxlength="60" placeholder="如：Agilent 1260 Infinity II" value="${esc(e.model || '')}" />
-          </div>
-          <div class="field">
-            <label for="f-serial">出厂编号</label>
-            <input class="input" id="f-serial" name="serial" maxlength="40" placeholder="选填" value="${esc(e.serial || '')}" />
-          </div>
-          <div class="field">
-            <label for="f-location">存放位置 <span class="req">*</span></label>
-            <input class="input" id="f-location" name="location" list="locList" maxlength="40" placeholder="如：A栋 302 分析室" value="${esc(e.location || '')}" />
-            <datalist id="locList">${locOptions}</datalist>
-          </div>
-          <div class="field">
-            <label for="f-owner">负责人 <span class="req">*</span></label>
-            <input class="input" id="f-owner" name="owner" maxlength="20" placeholder="设备管理人姓名" value="${esc(e.owner || '')}" />
-          </div>
-          <div class="field">
-            <label for="f-purchase">购置日期</label>
-            <input class="input" id="f-purchase" name="purchaseDate" type="date" value="${esc(e.purchaseDate || '')}" />
-          </div>
-          <div class="field">
-            <label for="f-price">购置金额（元）</label>
-            <input class="input" id="f-price" name="price" type="number" min="0" step="0.01" placeholder="选填" value="${e.price !== '' && e.price != null ? esc(e.price) : ''}" />
-          </div>
-          <div class="field">
-            <label for="f-cal">下次校准日期</label>
-            <input class="input" id="f-cal" name="calibrationDue" type="date" value="${esc(e.calibrationDue || '')}" />
-            <span class="field-hint">到期前 30 天会进入仪表盘的校准提醒</span>
-          </div>
-          <div class="field">
-            <label for="f-status">设备状态 <span class="req">*</span></label>
-            ${statusField}
-          </div>
-          <div class="field full">
-            <label for="f-note">备注</label>
-            <textarea class="textarea" id="f-note" name="note" maxlength="200" placeholder="用途、配件、注意事项等（选填）">${esc(e.note || '')}</textarea>
-          </div>
-        </div>`,
-      foot: `<button type="button" class="btn ghost" data-close>取消</button>
-        <button type="button" data-submit class="btn primary">${isEdit ? '保存修改' : '确认新增'}</button>`,
-      onSubmit(data, form) {
-        const name = data.name.trim();
-        const location = data.location.trim();
-        const owner = data.owner.trim();
-        if (!name) return formError(form, '请填写设备名称', 'name');
-        if (!location) return formError(form, '请填写存放位置', 'location');
-        if (!owner) return formError(form, '请填写负责人', 'owner');
-        const price = data.price === '' ? 0 : Number(data.price);
-        if (!Number.isFinite(price) || price < 0) return formError(form, '购置金额需为不小于 0 的数字', 'price');
-        if (data.purchaseDate && data.calibrationDue && data.calibrationDue < data.purchaseDate) {
-          return formError(form, '下次校准日期不能早于购置日期', 'calibrationDue');
-        }
-
-        let status;
-        if (lockedStatus) {
-          status = lockedStatus;
-        } else {
-          status = data.status === 'retired' ? 'retired' : 'available';
-        }
-
-        const payload = {
-          name,
-          category: CATEGORIES.includes(data.category) ? data.category : '其他',
-          model: (data.model || '').trim(),
-          serial: (data.serial || '').trim(),
-          location,
-          owner,
-          status,
-          purchaseDate: data.purchaseDate || '',
-          price,
-          calibrationDue: data.calibrationDue || '',
-          note: (data.note || '').trim(),
-        };
-
-        if (isEdit) {
-          Object.assign(editing, payload);
-          persist(); renderAll();
-          toast(`已保存「${name}」的修改`);
-        } else {
-          state.equipment.unshift({ id: uid('SB', state.equipment), ...payload });
-          persist(); renderAll();
-          toast(`已新增设备「${name}」`);
-        }
-        return true;
-      },
-    });
-  }
-
-  function deleteEquipment(id) {
-    const e = eqById(id);
-    if (!e) return;
-    if (activeBorrowOf(id)) {
-      toast('该设备正在借出中，请先登记归还后再删除', 'warn');
-      return;
-    }
-    const bCnt = state.borrows.filter(b => b.equipmentId === id).length;
-    const mCnt = state.maintenance.filter(m => m.equipmentId === id).length;
-    const extra = (bCnt || mCnt)
-      ? `<span class="confirm-sub">同时会删除关联的 ${bCnt} 条借还记录和 ${mCnt} 条维护记录，且无法恢复。</span><br>`
-      : `<span class="confirm-sub">删除后无法恢复。</span><br>`;
-    openConfirm({
-      title: '删除设备',
-      message: `确定要删除设备 <strong>${esc(e.name)}</strong>（${esc(e.id)}）吗？<br>${extra}`,
-      confirmText: '确认删除',
-      tone: 'danger',
-      onConfirm() {
-        state.equipment = state.equipment.filter(x => x.id !== id);
-        state.borrows = state.borrows.filter(b => b.equipmentId !== id);
-        state.maintenance = state.maintenance.filter(m => m.equipmentId !== id);
-        persist(); renderAll();
-        toast(`已删除「${e.name}」`, 'info');
-      },
-    });
-  }
-
-  /* ========================================================
-     十三、渲染与操作 · 借还记录
-     ======================================================== */
-  function borrowCounts() {
-    const c = { all: state.borrows.length, active: 0, overdue: 0, returned: 0 };
-    state.borrows.forEach(b => {
-      const k = borrowInfo(b).key;
-      if (k === 'returned') c.returned++;
-      else {
-        c.active++;
-        if (k === 'overdue') c.overdue++;
-      }
-    });
-    return c;
-  }
-
-  const BORROW_TABS = [
-    { key: 'all', label: '全部', cls: '' },
-    { key: 'active', label: '借出中', cls: '' },
-    { key: 'overdue', label: '已逾期', cls: 'danger' },
-    { key: 'returned', label: '已归还', cls: '' },
-  ];
-
-  function renderBorrow() {
-    const el = document.getElementById('view-borrow');
-    const f = state.filters.borrow;
-    const counts = borrowCounts();
-
-    el.innerHTML = `
-      <div class="card table-card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">借还记录 <span class="count-pill">${state.borrows.length}</span></h2>
-            <p class="card-sub">逾期记录会自动提醒</p>
-          </div>
-          <button type="button" class="btn primary" data-action="borrow-add">${icon('plus', 17)}<span>登记借用</span></button>
-        </div>
-        <div class="filter-bar">
-          <div class="tabs" role="tablist" aria-label="借用状态筛选">
-            ${BORROW_TABS.map(t => `<button type="button" class="tab${f.tab === t.key ? ' active' : ''}" data-borrow-tab="${t.key}" role="tab" aria-selected="${f.tab === t.key}">${t.label}<span class="tab-count ${t.cls}">${counts[t.key]}</span></button>`).join('')}
-          </div>
-          <label class="search-box push-right">
-            ${icon('search', 17)}
-            <input id="borrowSearch" type="search" placeholder="搜索设备、借用人或部门" value="${esc(f.q)}" aria-label="搜索借还记录" />
-          </label>
-        </div>
-        <div class="table-scroll" id="borrowTableWrap"></div>
+      return `<div class="state-block">
+        <div class="state-icon">${icon('search', 30)}</div>
+        <h2>没有符合条件的设备</h2>
+        <p>调整搜索词或筛选条件，或清除筛选查看全部设备。</p>
+        <div class="state-actions"><button type="button" class="btn btn-primary" data-action="catalog-clear">清除筛选</button></div>
       </div>`;
-
-    const search = el.querySelector('#borrowSearch');
-    search.addEventListener('input', () => {
-      f.q = search.value;
-      renderBorrowTable();
-    });
-    el.querySelectorAll('[data-borrow-tab]').forEach(btn => btn.addEventListener('click', () => {
-      f.tab = btn.dataset.borrowTab;
-      el.querySelectorAll('[data-borrow-tab]').forEach(b => {
-        const on = b.dataset.borrowTab === f.tab;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-selected', String(on));
-      });
-      renderBorrowTable();
-    }));
-
-    renderBorrowTable();
-  }
-
-  function filteredBorrows() {
-    const f = state.filters.borrow;
-    const q = f.q.trim().toLowerCase();
-    return state.borrows
-      .filter(b => {
-        const key = borrowInfo(b).key;
-        if (f.tab === 'active' && key === 'returned') return false;
-        if (f.tab === 'overdue' && key !== 'overdue') return false;
-        if (f.tab === 'returned' && key !== 'returned') return false;
-        if (q) {
-          const hay = [b.id, b.borrower, b.department, b.equipmentId, eqName(b.equipmentId), b.note].join(' ').toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => String(b.borrowDate).localeCompare(String(a.borrowDate)) || String(b.id).localeCompare(String(a.id)));
-  }
-
-  function renderBorrowTable() {
-    const wrap = document.getElementById('borrowTableWrap');
-    if (!wrap) return;
-    const list = filteredBorrows();
-    const total = state.borrows.length;
-
-    if (!list.length) {
-      wrap.innerHTML = emptyState({
-        iconName: 'borrow',
-        title: total ? '没有符合条件的记录' : '暂无借还记录',
-        desc: total ? '试试切换状态标签或更换搜索关键词' : '点击「登记借用」为设备办理借用登记',
-        action: total ? `<button type="button" class="btn soft sm" data-action="borrow-reset">清空筛选</button>` : '',
-      });
-      return;
     }
-
-    wrap.innerHTML = `<table class="data">
-      <thead>
-        <tr>
-          <th>设备</th><th>借用人</th><th>借出日期</th><th>应还日期</th><th>归还日期</th><th>状态</th><th class="th-actions">操作</th>
-        </tr>
-      </thead>
-      <tbody>${list.map(borrowRow).join('')}</tbody>
-    </table>`;
+    return `<div class="equipment-grid">${list.map(equipmentCardHTML).join('')}</div>`;
   }
 
-  function borrowRow(b) {
-    const info = borrowInfo(b);
-    const eq = eqById(b.equipmentId);
-    const active = !b.returnDate;
-    const overdue = info.key === 'overdue';
-
-    return `<tr>
-      <td>
-        <div class="cell-title">${eq ? `<button type="button" class="cell-link" data-action="equipment-view" data-id="${esc(eq.id)}" title="查看「${esc(eq.name)}」设备档案">${esc(eq.name)}</button>` : '已删除设备'}</div>
-        <div class="cell-sub">
-          <span class="mono">${esc(b.equipmentId)}</span>
-          ${eq && eq.location ? `<span class="sep">·</span><span>${esc(eq.location)}</span>` : ''}
+  function skeletonCardsHTML() {
+    return `<div class="equipment-grid" aria-hidden="true">${Array.from({ length: 6 }).map(() => `
+      <div class="equipment-card skeleton-card">
+        <div class="equipment-card-media"></div>
+        <div class="equipment-card-body">
+          <div class="skeleton-line title"></div>
+          <div class="skeleton-line medium"></div>
+          <div class="skeleton-line short"></div>
+          <div class="skeleton-line short"></div>
         </div>
-      </td>
-      <td>
-        <div class="person">
-          ${avatar(b.borrower, 28)}
-          <div>
-            <div class="cell-title">${esc(b.borrower)}</div>
-            ${b.department ? `<div class="cell-sub">${esc(b.department)}</div>` : ''}
-          </div>
-        </div>
-      </td>
-      <td class="mono">${esc(b.borrowDate)}</td>
-      <td class="mono${overdue ? ' text-danger fw-600' : ''}">${esc(b.dueDate)}</td>
-      <td class="mono">${b.returnDate ? esc(b.returnDate) : '<span class="muted">—</span>'}</td>
-      <td>${statusBadge(info.cls, info.label)}</td>
-      <td>
-        <div class="row-actions">
-          ${active
-            ? `<button type="button" class="btn soft sm" data-action="borrow-return" data-id="${esc(b.id)}">${icon('undo', 15)}<span>归还</span></button>`
-            : `<button type="button" class="icon-btn sm act-del" data-action="borrow-delete" data-id="${esc(b.id)}" title="删除记录" aria-label="删除借用记录">${icon('trash', 17)}</button>`}
-        </div>
-      </td>
-    </tr>`;
+      </div>`).join('')}</div><p class="sr-only" role="status">正在加载设备…</p>`;
   }
 
-  function openBorrowForm(preselectId) {
-    const available = state.equipment.filter(e => e.status === 'available');
-    if (!available.length) {
-      toast('当前没有空闲可借的设备', 'warn');
-      return;
-    }
-    const pre = available.find(e => e.id === preselectId);
-
-    openModal({
-      title: '登记借用',
-      subtitle: '选择空闲设备并填写借用人信息，登记后设备状态将自动变为「借出中」',
-      body: `<div class="form-error" role="alert"></div>
-        <div class="form-grid">
-          <div class="field full">
-            <label for="bf-eq">借用设备 <span class="req">*</span></label>
-            <select class="select" id="bf-eq" name="equipmentId">
-              <option value="">请选择空闲设备…</option>
-              ${available.map(e => `<option value="${esc(e.id)}"${pre && pre.id === e.id ? ' selected' : ''}>${esc(e.name)}（${esc(e.id)}）· ${esc(e.location)}</option>`).join('')}
-            </select>
-            <span class="field-hint">仅显示当前状态为空闲可用的设备</span>
-          </div>
-          <div class="field">
-            <label for="bf-name">借用人 <span class="req">*</span></label>
-            <input class="input" id="bf-name" name="borrower" maxlength="20" placeholder="请输入姓名" />
-          </div>
-          <div class="field">
-            <label for="bf-dept">所属部门 / 课题组</label>
-            <input class="input" id="bf-dept" name="department" list="deptList" maxlength="30" placeholder="如：化学化工学院" />
-            <datalist id="deptList">${DEPARTMENTS.map(d => `<option value="${esc(d)}"></option>`).join('')}</datalist>
-          </div>
-          <div class="field">
-            <label for="bf-bdate">借出日期 <span class="req">*</span></label>
-            <input class="input" id="bf-bdate" name="borrowDate" type="date" value="${todayStr()}" />
-          </div>
-          <div class="field">
-            <label for="bf-due">预计归还日期 <span class="req">*</span></label>
-            <input class="input" id="bf-due" name="dueDate" type="date" value="${shiftDays(7)}" />
-          </div>
-          <div class="field full">
-            <label for="bf-note">用途说明</label>
-            <input class="input" id="bf-note" name="note" maxlength="80" placeholder="选填，如：用于样品前处理实验" />
-          </div>
-        </div>`,
-      foot: `<button type="button" class="btn ghost" data-close>取消</button>
-        <button type="button" data-submit class="btn primary">确认借用</button>`,
-      onSubmit(data, form) {
-        const eq = eqById(data.equipmentId);
-        if (!eq) return formError(form, '请选择要借用的设备', 'equipmentId');
-        if (eq.status !== 'available') {
-          return formError(form, `设备「${eq.name}」当前${EQ_STATUS[eq.status] ? EQ_STATUS[eq.status].label : '不可用'}，无法借用，请重新选择`, 'equipmentId');
-        }
-        const borrower = (data.borrower || '').trim();
-        if (!borrower) return formError(form, '请填写借用人姓名', 'borrower');
-        if (!data.borrowDate) return formError(form, '请选择借出日期', 'borrowDate');
-        if (!data.dueDate) return formError(form, '请选择预计归还日期', 'dueDate');
-        if (data.dueDate < data.borrowDate) return formError(form, '预计归还日期不能早于借出日期', 'dueDate');
-
-        state.borrows.unshift({
-          id: uid('BR', state.borrows),
-          equipmentId: eq.id,
-          borrower,
-          department: (data.department || '').trim(),
-          borrowDate: data.borrowDate,
-          dueDate: data.dueDate,
-          returnDate: null,
-          note: (data.note || '').trim(),
-        });
-        eq.status = 'borrowed';
-        persist(); renderAll();
-        toast(`已登记借用：${eq.name} → ${borrower}`);
-        return true;
-      },
-    });
+  function selectOptionsHTML(values, selected, placeholder) {
+    return `<option value="">${esc(placeholder)}</option>${values.map((v) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(v)}</option>`).join('')}`;
   }
 
-  function returnBorrow(id) {
-    const b = state.borrows.find(x => x.id === id);
-    if (!b || b.returnDate) return;
-    const eq = eqById(b.equipmentId);
-    const diff = daysBetween(todayStr(), b.dueDate);
-
-    openConfirm({
-      title: '确认归还',
-      message: `确认 <strong>${esc(b.borrower)}</strong> 归还 <strong>${esc(eq ? eq.name : b.equipmentId)}</strong>？<br>
-        <span class="confirm-sub">归还日期将记录为 ${todayStr()}${diff < 0 ? `，本次借用已逾期 ${-diff} 天` : ''}。${eq && eq.status === 'borrowed' ? '归还后设备状态恢复为「空闲可用」。' : ''}</span>`,
-      confirmText: '确认归还',
-      onConfirm() {
-        b.returnDate = todayStr();
-        if (eq && eq.status === 'borrowed') eq.status = 'available';
-        persist(); renderAll();
-        toast(`已归还：${eq ? eq.name : b.equipmentId}`);
-      },
-    });
-  }
-
-  function deleteBorrow(id) {
-    const b = state.borrows.find(x => x.id === id);
-    if (!b) return;
-    if (!b.returnDate) {
-      toast('设备尚未归还，无法删除该借用记录', 'warn');
-      return;
-    }
-    const eq = eqById(b.equipmentId);
-    openConfirm({
-      title: '删除借用记录',
-      message: `确定删除 <strong>${esc(b.borrower)}</strong> 借用 <strong>${esc(eq ? eq.name : b.equipmentId)}</strong> 的历史记录吗？<br><span class="confirm-sub">删除后无法恢复。</span>`,
-      confirmText: '确认删除',
-      tone: 'danger',
-      onConfirm() {
-        state.borrows = state.borrows.filter(x => x.id !== id);
-        persist(); renderAll();
-        toast('已删除借用记录', 'info');
-      },
-    });
-  }
-
-  /* ========================================================
-     十四、渲染与操作 · 维护保养
-     ======================================================== */
-  function maintCounts() {
-    const c = { all: state.maintenance.length, planned: 0, ongoing: 0, done: 0 };
-    state.maintenance.forEach(m => {
-      if (c[m.status] != null) c[m.status]++;
-    });
-    return c;
-  }
-
-  const MAINT_TABS = [
-    { key: 'all', label: '全部' },
-    { key: 'planned', label: '计划中' },
-    { key: 'ongoing', label: '进行中' },
-    { key: 'done', label: '已完成' },
-  ];
-
-  function renderMaintenance() {
-    const el = document.getElementById('view-maintenance');
-    const f = state.filters.maintenance;
-    const counts = maintCounts();
-
-    el.innerHTML = `
-      <div class="card table-card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">维护保养 <span class="count-pill">${state.maintenance.length}</span></h2>
-            <p class="card-sub">按状态筛选校准、保养与维修工单</p>
-          </div>
-          <button type="button" class="btn primary" data-action="maint-add">${icon('plus', 17)}<span>新建维护</span></button>
-        </div>
-        <div class="filter-bar">
-          <div class="tabs" role="tablist" aria-label="维护状态筛选">
-            ${MAINT_TABS.map(t => `<button type="button" class="tab${f.tab === t.key ? ' active' : ''}" data-maint-tab="${t.key}" role="tab" aria-selected="${f.tab === t.key}">${t.label}<span class="tab-count">${counts[t.key]}</span></button>`).join('')}
-          </div>
-        </div>
-        <div class="table-scroll" id="maintTableWrap"></div>
-      </div>`;
-
-    el.querySelectorAll('[data-maint-tab]').forEach(btn => btn.addEventListener('click', () => {
-      f.tab = btn.dataset.maintTab;
-      el.querySelectorAll('[data-maint-tab]').forEach(b => {
-        const on = b.dataset.maintTab === f.tab;
-        b.classList.toggle('active', on);
-        b.setAttribute('aria-selected', String(on));
-      });
-      renderMaintenanceTable();
-    }));
-
-    renderMaintenanceTable();
-  }
-
-  function filteredMaintenance() {
-    const tab = state.filters.maintenance.tab;
-    return sortMaintenance(state.maintenance.filter(m => tab === 'all' || m.status === tab));
-  }
-
-  function renderMaintenanceTable() {
-    const wrap = document.getElementById('maintTableWrap');
-    if (!wrap) return;
-    const list = filteredMaintenance();
-    const total = state.maintenance.length;
-
-    if (!list.length) {
-      wrap.innerHTML = emptyState({
-        iconName: 'wrench',
-        title: total ? '该状态下暂无维护任务' : '暂无维护任务',
-        desc: total ? '切换其他状态标签查看' : '点击「新建维护」安排设备的校准、保养或维修',
-        action: total && state.filters.maintenance.tab !== 'all'
-          ? `<button type="button" class="btn soft sm" data-action="maint-reset">查看全部</button>` : '',
-      });
-      return;
-    }
-
-    wrap.innerHTML = `<table class="data wide">
-      <thead>
-        <tr>
-          <th>设备 / 维护说明</th><th>类型</th><th>计划 / 开始日期</th><th>技术人员</th><th>费用</th><th>状态</th><th class="th-actions">操作</th>
-        </tr>
-      </thead>
-      <tbody>${list.map(maintRow).join('')}</tbody>
-    </table>`;
-  }
-
-  function maintRow(m) {
-    const eq = eqById(m.equipmentId);
-    const st = MAINT_STATUS[m.status] || MAINT_STATUS.planned;
-    const typeCls = MAINT_TYPE_CLS[m.type] || 'info';
-    const diff = daysBetween(todayStr(), m.date);
-
-    let dateSub = '';
-    if (m.status === 'done') {
-      dateSub = `<div class="cell-sub">完成于 ${esc(m.completedDate || m.date)}</div>`;
-    } else if (m.status === 'ongoing') {
-      dateSub = `<div class="cell-sub">${diff < 0 ? `已进行 ${-diff} 天` : '今天开始'}</div>`;
-    } else if (diff < 0) {
-      dateSub = `<div class="cal-note overdue">已超期 ${-diff} 天</div>`;
-    } else if (diff === 0) {
-      dateSub = `<div class="cal-note soon">今天</div>`;
-    } else {
-      dateSub = `<div class="cell-sub">${diff} 天后</div>`;
-    }
-
-    let actionBtn = '';
-    if (m.status === 'planned') {
-      actionBtn = `<button type="button" class="btn soft sm" data-action="maint-start" data-id="${esc(m.id)}">${icon('play', 13)}<span>开始</span></button>`;
-    } else if (m.status === 'ongoing') {
-      actionBtn = `<button type="button" class="btn soft-green sm" data-action="maint-complete" data-id="${esc(m.id)}">${icon('check', 15)}<span>完成</span></button>`;
-    }
-
-    return `<tr>
-      <td>
-        <div class="cell-title">${eq ? `<button type="button" class="cell-link" data-action="equipment-view" data-id="${esc(eq.id)}" title="查看「${esc(eq.name)}」设备档案">${esc(eq.name)}</button>` : '已删除设备'}</div>
-        <div class="cell-sub"><span class="mono">${esc(m.id)}</span><span class="sep">·</span><span class="mono">${esc(m.equipmentId)}</span></div>
-        ${m.note ? `<div class="cell-note" title="${esc(m.note)}">${esc(m.note)}</div>` : ''}
-      </td>
-      <td><span class="badge ${typeCls}">${esc(m.type)}</span></td>
-      <td>
-        <div class="cal-date">${esc(m.date)}</div>
-        ${dateSub}
-      </td>
-      <td>${esc(m.technician || '—')}</td>
-      <td class="mono">${m.cost ? fmtMoney(m.cost) : '<span class="muted">—</span>'}</td>
-      <td>${statusBadge(st.cls, st.label)}</td>
-      <td>
-        <div class="row-actions">
-          ${actionBtn}
-          <button type="button" class="icon-btn sm act-del" data-action="maint-delete" data-id="${esc(m.id)}" title="删除" aria-label="删除维护记录">${icon('trash', 17)}</button>
-        </div>
-      </td>
-    </tr>`;
-  }
-
-  function openMaintenanceForm() {
-    const eligible = state.equipment.filter(e => e.status === 'available');
-    if (!eligible.length) {
-      toast('当前没有可安排维护的空闲设备', 'warn');
-      return;
-    }
-
-    openModal({
-      title: '新建维护任务',
-      subtitle: '安排设备的校准、保养或维修，并跟踪执行进度',
-      body: `<div class="form-error" role="alert"></div>
-        <div class="form-grid">
-          <div class="field full">
-            <label for="mf-eq">设备 <span class="req">*</span></label>
-            <select class="select" id="mf-eq" name="equipmentId">
-              <option value="">请选择设备…</option>
-              ${eligible.map(e => `<option value="${esc(e.id)}">${esc(e.name)}（${esc(e.id)}）· ${esc(e.location)}</option>`).join('')}
-            </select>
-            <span class="field-hint">仅显示当前空闲可用的设备；借出中的设备请归还后再安排</span>
-          </div>
-          <div class="field full">
-            <label>维护类型 <span class="req">*</span></label>
-            <div class="seg">
-              ${MAINT_TYPES.map((t, i) => `<label><input type="radio" name="type" value="${t}"${i === 0 ? ' checked' : ''} />${t}</label>`).join('')}
+  function catalogBodyHTML() {
+    if (!state.catalogLoaded) return skeletonCardsHTML();
+    const categories = [...new Set(state.data.equipment.map((e) => e.category))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    const locations = [...new Set(state.data.equipment.map((e) => e.location))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+    const f = state.catalog;
+    const hasFilter = !!(f.q.trim() || f.category || f.location || f.availability !== 'all');
+    const total = state.data.equipment.length;
+    const list = filteredEquipment();
+    return `<div class="catalog-toolbar">
+        <div class="filter-grid">
+          <div class="field filter-search">
+            <label class="field-label" for="catalogSearch">搜索设备</label>
+            <div class="search-wrap">
+              <span class="search-icon">${icon('search', 17)}</span>
+              <input class="input" id="catalogSearch" name="q" type="search" placeholder="搜索名称、型号或资产编号…" autocomplete="off" value="${esc(f.q)}">
             </div>
           </div>
           <div class="field">
-            <label for="mf-date">计划 / 开始日期 <span class="req">*</span></label>
-            <input class="input" id="mf-date" name="date" type="date" value="${todayStr()}" />
+            <label class="field-label" for="catalogCategory">分类</label>
+            <select class="select" id="catalogCategory" name="category">${selectOptionsHTML(categories, f.category, '全部分类')}</select>
           </div>
           <div class="field">
-            <label for="mf-tech">技术人员 / 机构</label>
-            <input class="input" id="mf-tech" name="technician" maxlength="30" placeholder="如：王建国 / 市计量检定院" />
+            <label class="field-label" for="catalogLocation">位置</label>
+            <select class="select" id="catalogLocation" name="location">${selectOptionsHTML(locations, f.location, '全部位置')}</select>
           </div>
-          <div class="field">
-            <label for="mf-cost">预计费用（元）</label>
-            <input class="input" id="mf-cost" name="cost" type="number" min="0" step="0.01" placeholder="选填" />
+          <div class="field filter-availability">
+            <span class="field-label" id="availLabel">可借状态</span>
+            <div class="segmented" role="group" aria-labelledby="availLabel">
+              ${[['all', '全部'], ['available', '可借'], ['borrowed', '已借出'], ['maintenance', '维护中']].map(([k, label]) => `<button type="button" data-action="catalog-availability" data-availability="${k}" aria-pressed="${f.availability === k}">${label}</button>`).join('')}
+            </div>
           </div>
-          <div class="field">
-            <label for="mf-status">初始状态</label>
-            <select class="select" id="mf-status" name="status">
-              <option value="planned">计划中（稍后开始）</option>
-              <option value="ongoing">进行中（立即开始）</option>
-            </select>
-            <span class="field-hint">「进行中」会将设备标记为维修保养并暂停借用</span>
-          </div>
-          <div class="field full">
-            <label for="mf-note">维护说明</label>
-            <textarea class="textarea" id="mf-note" name="note" maxlength="200" placeholder="维护内容、更换配件或注意事项（选填）"></textarea>
-          </div>
-        </div>`,
-      foot: `<button type="button" class="btn ghost" data-close>取消</button>
-        <button type="button" data-submit class="btn primary">创建任务</button>`,
-      onSubmit(data, form) {
-        const eq = eqById(data.equipmentId);
-        if (!eq) return formError(form, '请选择设备', 'equipmentId');
-        if (eq.status !== 'available') {
-          return formError(form, `设备「${eq.name}」当前${EQ_STATUS[eq.status] ? EQ_STATUS[eq.status].label : '不可用'}，无法安排维护`, 'equipmentId');
-        }
-        if (!MAINT_TYPES.includes(data.type)) return formError(form, '请选择维护类型', 'type');
-        if (!data.date) return formError(form, '请选择计划或开始日期', 'date');
-        const cost = data.cost === '' ? 0 : Number(data.cost);
-        if (!Number.isFinite(cost) || cost < 0) return formError(form, '费用需为不小于 0 的数字', 'cost');
+        </div>
+        <div class="catalog-meta">
+          <p class="result-count" id="catalogCount" role="status" aria-live="polite">${hasFilter ? `找到 ${list.length} 台设备 · 共 ${total} 台` : `共 ${total} 台设备`}</p>
+          <button type="button" class="clear-filters" id="catalogClear" data-action="catalog-clear"${hasFilter ? '' : ' hidden'}>${icon('x', 15)}清除筛选</button>
+        </div>
+      </div>
+      <div id="catalogResults">${catalogResultsHTML()}</div>`;
+  }
 
-        const status = data.status === 'ongoing' ? 'ongoing' : 'planned';
-        state.maintenance.unshift({
-          id: uid('MT', state.maintenance),
-          equipmentId: eq.id,
-          type: data.type,
-          date: data.date,
-          status,
-          technician: (data.technician || '').trim(),
-          cost,
-          note: (data.note || '').trim(),
-          completedDate: '',
-        });
-        if (status === 'ongoing') eq.status = 'maintenance';
-        persist(); renderAll();
-        toast(status === 'ongoing' ? `维护已开始：${eq.name} 已标记为「维修保养」` : `已创建${data.type}计划：${eq.name}`);
-        return true;
-      },
+  function viewEquipment() {
+    return `<div class="page catalog-page">
+      <div class="container">
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">设备目录</h1>
+            <p class="page-lede">查看实验室现有设备的位置、状态与最早可借时间。</p>
+          </div>
+        </div>
+        <div id="catalogBody">${catalogBodyHTML()}</div>
+      </div>
+    </div>`;
+  }
+
+  function syncCatalogURL() {
+    const f = state.catalog;
+    const params = new URLSearchParams();
+    if (f.q.trim()) params.set('q', f.q.trim());
+    if (f.category) params.set('category', f.category);
+    if (f.location) params.set('location', f.location);
+    if (f.availability !== 'all') params.set('availability', f.availability);
+    const qs = params.toString();
+    const hash = `#/equipment${qs ? '?' + qs : ''}`;
+    try { history.replaceState(null, '', hash); } catch (e) { /* ignore */ }
+  }
+
+  function updateCatalogResults() {
+    const results = document.getElementById('catalogResults');
+    if (!results) return;
+    results.innerHTML = catalogResultsHTML();
+    const f = state.catalog;
+    const list = filteredEquipment();
+    const total = state.data.equipment.length;
+    const hasFilter = !!(f.q.trim() || f.category || f.location || f.availability !== 'all');
+    const count = document.getElementById('catalogCount');
+    if (count) count.textContent = hasFilter ? `找到 ${list.length} 台设备 · 共 ${total} 台` : `共 ${total} 台设备`;
+    const clear = document.getElementById('catalogClear');
+    if (clear) clear.hidden = !hasFilter;
+    document.querySelectorAll('[data-action="catalog-availability"]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.availability === f.availability));
     });
   }
 
-  function startMaintenance(id) {
-    const m = state.maintenance.find(x => x.id === id);
-    if (!m || m.status !== 'planned') return;
-    const eq = eqById(m.equipmentId);
-    if (!eq) {
-      toast('关联设备不存在，无法开始维护', 'error');
-      return;
+  function bindCatalogControls() {
+    const search = document.getElementById('catalogSearch');
+    if (search) {
+      search.addEventListener('input', () => {
+        state.catalog.q = search.value;
+        syncCatalogURL();
+        updateCatalogResults();
+      });
     }
-    if (eq.status !== 'available') {
-      toast(`设备「${eq.name}」当前${EQ_STATUS[eq.status] ? EQ_STATUS[eq.status].label : '不可用'}，无法开始维护`, 'warn');
-      return;
+    const category = document.getElementById('catalogCategory');
+    if (category) {
+      category.addEventListener('change', () => {
+        state.catalog.category = category.value;
+        syncCatalogURL();
+        updateCatalogResults();
+      });
     }
-    openConfirm({
-      title: '开始维护',
-      message: `确认开始 <strong>${esc(eq.name)}</strong> 的「${esc(m.type)}」任务？<br><span class="confirm-sub">开始后设备将标记为「维修保养」并暂停借用，直到维护完成。</span>`,
-      confirmText: '开始维护',
-      onConfirm() {
-        m.status = 'ongoing';
-        m.date = todayStr();
-        eq.status = 'maintenance';
-        persist(); renderAll();
-        toast(`已开始维护：${eq.name}`, 'info');
-      },
-    });
+    const locationSel = document.getElementById('catalogLocation');
+    if (locationSel) {
+      locationSel.addEventListener('change', () => {
+        state.catalog.location = locationSel.value;
+        syncCatalogURL();
+        updateCatalogResults();
+      });
+    }
   }
 
-  function openCompleteMaintenance(id) {
-    const m = state.maintenance.find(x => x.id === id);
-    if (!m || m.status !== 'ongoing') return;
-    const eq = eqById(m.equipmentId);
-
-    openModal({
-      title: '完成维护',
-      subtitle: `${esc(eq ? eq.name : m.equipmentId)} · ${esc(m.type)}`,
-      size: 'sm',
-      body: `<div class="form-error" role="alert"></div>
-        <div class="form-grid">
-          <div class="field">
-            <label for="cf-cost">实际费用（元）</label>
-            <input class="input" id="cf-cost" name="cost" type="number" min="0" step="0.01" value="${m.cost ? esc(m.cost) : ''}" placeholder="选填" />
-          </div>
-          <div class="field">
-            <label for="cf-date">完成日期</label>
-            <input class="input" id="cf-date" type="date" value="${todayStr()}" disabled />
-          </div>
-          <div class="field full">
-            <label for="cf-note">维护记录</label>
-            <textarea class="textarea" id="cf-note" name="note" maxlength="200" rows="3">${esc(m.note || '')}</textarea>
-            <span class="field-hint">记录处理过程、更换配件或校准结论</span>
-          </div>
-        </div>`,
-      foot: `<button type="button" class="btn ghost" data-close>取消</button>
-        <button type="button" data-submit class="btn primary">${icon('check', 16)}<span>确认完成</span></button>`,
-      onSubmit(data, form) {
-        const cost = data.cost === '' ? 0 : Number(data.cost);
-        if (!Number.isFinite(cost) || cost < 0) return formError(form, '费用需为不小于 0 的数字', 'cost');
-        m.cost = cost;
-        m.note = (data.note || '').trim();
-        m.status = 'done';
-        m.completedDate = todayStr();
-        if (eq && eq.status === 'maintenance') eq.status = 'available';
-        persist(); renderAll();
-        toast(`维护已完成${eq ? '：' + eq.name : ''}，设备已恢复空闲可用`);
-        return true;
-      },
-    });
+  function setCatalogAvailability(value) {
+    if (!['all', 'available', 'borrowed', 'maintenance'].includes(value)) return;
+    state.catalog.availability = value;
+    syncCatalogURL();
+    updateCatalogResults();
   }
 
-  function deleteMaintenance(id) {
-    const m = state.maintenance.find(x => x.id === id);
-    if (!m) return;
-    const eq = eqById(m.equipmentId);
-    const ongoing = m.status === 'ongoing';
-    openConfirm({
-      title: '删除维护任务',
-      message: `确定删除 <strong>${esc(eq ? eq.name : m.equipmentId)}</strong> 的「${esc(m.type)}」记录吗？${ongoing ? '<br><span class="confirm-sub">该任务正在进行中，删除后设备将恢复为「空闲可用」。</span>' : ''}`,
-      confirmText: '确认删除',
-      tone: 'danger',
-      onConfirm() {
-        state.maintenance = state.maintenance.filter(x => x.id !== id);
-        if (ongoing && eq && eq.status === 'maintenance') eq.status = 'available';
-        persist(); renderAll();
-        toast('已删除维护记录', 'info');
-      },
-    });
+  function clearCatalogFilters(focusSearch = false) {
+    state.catalog = { q: '', category: '', location: '', availability: 'all' };
+    syncCatalogURL();
+    const body = document.getElementById('catalogBody');
+    if (body) {
+      body.innerHTML = catalogBodyHTML();
+      bindCatalogControls();
+    }
+    if (focusSearch) {
+      const s = document.getElementById('catalogSearch');
+      if (s) s.focus();
+    }
   }
 
   /* ========================================================
-     十五、导出 / 重置
+     八、页面渲染 · 设备详情
      ======================================================== */
-  function exportData() {
-    const payload = {
-      app: 'LabEquip',
-      exportedAt: new Date().toISOString(),
-      equipment: state.equipment,
-      borrows: state.borrows,
-      maintenance: state.maintenance,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `lab-equipment-${todayStr()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('数据已导出为 JSON 文件');
+  function quickPickForDate(dateStr) {
+    const now = new Date();
+    if (dateStr !== dateInput(now)) return { startTime: '09:00', endTime: '18:00' };
+    const start = roundBookableSlot(now);
+    if (dateInput(start) !== dateStr) return null;
+    const end = new Date(start);
+    end.setHours(18, 0, 0, 0);
+    if (end <= start) end.setHours(20, 0, 0, 0);
+    if (end <= start) return null;
+    return { startTime: `${pad2(start.getHours())}:${pad2(start.getMinutes())}`, endTime: `${pad2(end.getHours())}:${pad2(end.getMinutes())}` };
   }
 
-  function resetDemo() {
+  function timelineDays(eq) {
+    const maint = !!ongoingMaintenance(eq.id);
+    const active = state.data.bookings.filter((b) => b.equipmentId === eq.id && activeStatuses.includes(b.status));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(today);
+      d.setDate(today.getDate() + i);
+      const next = new Date(d);
+      next.setDate(d.getDate() + 1);
+      let key = 'available';
+      if (maint) key = 'maintenance';
+      else if (active.some((b) => parseLocal(b.start) < next && parseLocal(b.end) > d)) key = 'occupied';
+      else if (i === 0 && quickPickForDate(dateInput(d)) === null) key = 'past';
+      return { dateStr: dateInput(d), date: d, key, isToday: i === 0 };
+    });
+  }
+
+  function timelineHTML(eq) {
+    const days = timelineDays(eq);
+    const wordMap = { available: '可借', occupied: '已占用', maintenance: '维护', past: '已过' };
+    return days.map((d) => {
+      const word = wordMap[d.key];
+      const label = `${formatDateCN(d.dateStr)}，${word}${d.key === 'available' ? '，选择该日期预约' : ''}`;
+      if (d.key !== 'available') {
+        return `<button type="button" class="timeline-day is-${d.key}${d.isToday ? ' is-today' : ''}" disabled aria-label="${esc(label)}"${d.isToday ? ' aria-current="date"' : ''}>
+          <span class="dow">${WEEKDAYS[d.date.getDay()]}</span><span class="num">${d.date.getDate()}</span><span class="state-word">${word}</span>
+        </button>`;
+      }
+      return `<button type="button" class="timeline-day is-available${d.isToday ? ' is-today' : ''}" data-pick-day="${d.dateStr}" aria-label="${esc(label)}"${d.isToday ? ' aria-current="date"' : ''}>
+        <span class="dow">${WEEKDAYS[d.date.getDay()]}</span><span class="num">${d.date.getDate()}</span><span class="state-word">${word}</span>
+      </button>`;
+    }).join('');
+  }
+
+  function scheduleSummaryHTML(eq) {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const end = new Date(now);
+    end.setDate(end.getDate() + 14);
+    const list = state.data.bookings
+      .filter((b) => b.equipmentId === eq.id && activeStatuses.includes(b.status) && parseLocal(b.end) > now && parseLocal(b.start) < end)
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    if (!list.length) {
+      return `<p class="schedule-empty">${icon('checkCircle', 15)} 未来 14 天没有已占用时段</p>`;
+    }
+    const shown = list.slice(0, 4);
+    return `<ul class="schedule-list">${shown.map((b) => `<li>${icon('clock', 15)}<span>${esc(formatRangeCN(b.start, b.end))} 已被预约</span></li>`).join('')}${list.length > shown.length ? `<li class="schedule-empty">另有 ${list.length - shown.length} 条已占用时段</li>` : ''}</ul>`;
+  }
+
+  function timeOptionsHTML(selected, disabled = false) {
+    return TIME_OPTIONS.map((t) => `<option value="${t}"${t === selected ? ' selected' : ''}>${t}</option>`).join('');
+  }
+
+  function defaultAvailableRange(eq) {
+    const today = shiftDate(0);
+    const maxDate = shiftDate(13);
+    for (let i = 1; i <= 13; i++) {
+      const d = shiftDate(i);
+      if (validateSlot(eq, `${d}T09:00`, `${d}T18:00`).ok) {
+        return { startDate: d, startTime: '09:00', endDate: d, endTime: '18:00', minDate: today, maxDate };
+      }
+    }
+    return { startDate: shiftDate(1), startTime: '09:00', endDate: shiftDate(1), endTime: '18:00', minDate: today, maxDate };
+  }
+
+  function detailDefaults(eq, params) {
+    const today = shiftDate(0);
+    const maxDate = shiftDate(13);
+    const from = params.get('from');
+    const to = params.get('to');
+    const validFrom = from && parseLocal(from);
+    const validTo = to && parseLocal(to);
+    if (validFrom && validTo) {
+      return {
+        startDate: datePart(from) || shiftDate(1),
+        startTime: timePart(from),
+        endDate: datePart(to) || shiftDate(1),
+        endTime: timePart(to),
+        minDate: today,
+        maxDate,
+      };
+    }
+    return defaultAvailableRange(eq);
+  }
+
+  function viewDetail(route) {
+    const eq = findEquipment(route.id);
+    if (!eq) {
+      return messagePage({
+        iconName: 'box',
+        title: '未找到这台设备',
+        message: '设备可能已被移除，或资产编号有误。返回设备目录查看当前可借设备。',
+        actions: `<a class="btn btn-primary" href="#/equipment">浏览设备</a><a class="btn btn-ghost" href="#/">返回首页</a>`,
+      });
+    }
+    const st = equipmentStatus(eq);
+    const isMaint = st.key === 'maintenance';
+    const def = detailDefaults(eq, route.params);
+    const disabledAttr = isMaint ? ' disabled' : '';
+    const specHTML = [
+      ['资产编号', `<span class="asset-plate">${esc(eq.id)}</span>`],
+      ['分类', esc(eq.category)],
+      ['存放位置', esc(eq.location)],
+      ['负责人', esc(eq.owner)],
+      ...eq.specs.map(([k, v]) => [esc(k), esc(v)]),
+    ].map(([k, v]) => `<div class="spec-item"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+    const initialSlot = isMaint
+      ? { ok: false, message: '维护中，恢复时间待确认' }
+      : validateSlot(eq, `${def.startDate}T${def.startTime}`, `${def.endDate}T${def.endTime}`);
+    return `<div class="page detail-page">
+      <div class="container">
+        <a class="back-link" href="#/equipment">${icon('arrowLeft', 16)}设备目录</a>
+        <div class="detail-grid" data-equipment-id="${esc(eq.id)}">
+          <div class="detail-head">
+            <figure class="detail-media"><img src="${esc(eq.image)}" width="1200" height="900" alt="${esc(eq.name)}（${esc(eq.model)}）设备图"></figure>
+            <div class="detail-head-body">
+              <div class="detail-status-row">${equipStatusHTML(st.key)}<span class="asset-plate">${esc(eq.id)}</span></div>
+              <h1 class="detail-title">${esc(eq.name)}</h1>
+              <p class="detail-model">${esc(eq.model)}</p>
+              <p class="detail-loc">${icon('mapPin', 16)}<span>${esc(eq.location)} · 负责人 ${esc(eq.owner)}</span></p>
+            </div>
+          </div>
+
+          <aside class="booking-panel" aria-labelledby="panelTitle">
+            <div class="booking-panel-head">
+              <h2 id="panelTitle">预约借用</h2>
+              ${equipStatusHTML(st.key, true)}
+            </div>
+            <p class="asset-line">资产编号 <span class="asset-plate">${esc(eq.id)}</span></p>
+            <div class="panel-form">
+              <div class="field">
+                <label class="field-label" for="panelStartDate">取用日期</label>
+                <div class="datetime-row">
+                  <input class="input" type="date" id="panelStartDate" name="startDate" min="${def.minDate}" max="${def.maxDate}" value="${esc(def.startDate)}"${disabledAttr}>
+                  <select class="select" id="panelStartTime" name="startTime" aria-label="取用时间"${disabledAttr}>${timeOptionsHTML(def.startTime)}</select>
+                </div>
+              </div>
+              <div class="field">
+                <label class="field-label" for="panelEndDate">归还日期</label>
+                <div class="datetime-row">
+                  <input class="input" type="date" id="panelEndDate" name="endDate" min="${def.minDate}" max="${def.maxDate}" value="${esc(def.endDate)}"${disabledAttr}>
+                  <select class="select" id="panelEndTime" name="endTime" aria-label="归还时间"${disabledAttr}>${timeOptionsHTML(def.endTime)}</select>
+                </div>
+              </div>
+              <p class="slot-line ${isMaint ? 'error' : initialSlot.ok ? 'ok' : 'error'}" id="panelSlotLine" role="status" aria-live="polite">${icon(isMaint || !initialSlot.ok ? 'alert' : 'checkCircle', 15)}<span>${esc(initialSlot.message)}</span></p>
+              <button type="button" class="btn btn-primary btn-block panel-submit" id="panelBookBtn"${isMaint || !initialSlot.ok ? ' disabled' : ''}>预约借用</button>
+            </div>
+          </aside>
+
+          <div class="detail-body">
+            <section class="detail-section" aria-labelledby="specTitle">
+              <h2 id="specTitle">规格与位置</h2>
+              <dl class="spec-grid">${specHTML}</dl>
+            </section>
+
+            <section class="detail-section" aria-labelledby="slotsTitle">
+              <h2 id="slotsTitle">可用档期</h2>
+              <div class="timeline-head">
+                <div class="timeline-legend" aria-label="图例">
+                  <span class="legend-item"><span class="legend-mark available"></span>可借</span>
+                  <span class="legend-item"><span class="legend-mark occupied"></span>已占用</span>
+                  <span class="legend-item"><span class="legend-mark maintenance"></span>维护</span>
+                  <span class="legend-item"><span class="legend-mark past"></span>已过</span>
+                </div>
+              </div>
+              <div class="timeline" role="group" aria-label="未来 14 天档期，可左右滑动查看">${timelineHTML(eq)}</div>
+              <div class="schedule-summary">${scheduleSummaryHTML(eq)}</div>
+              <p class="note-line">档期按自然日显示；点击「可借」日期会填入 09:00–18:00，具体时段以预约时的冲突校验为准。</p>
+            </section>
+
+            <section class="detail-section" aria-labelledby="rulesTitle">
+              <h2 id="rulesTitle">借用须知</h2>
+              <dl class="rules-list plain">
+                <div class="rule-row"><dt>培训或认证要求</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+                <div class="rule-row"><dt>押金</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+                <div class="rule-row"><dt>导师审批</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+                <div class="rule-row"><dt>借期上限与续借</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+                <div class="rule-row"><dt>逾期规则</dt><dd><span class="pending-flag">[待确认]</span></dd></div>
+              </dl>
+              <p class="note-line">设备说明：${esc(eq.summary)}</p>
+            </section>
+          </div>
+        </div>
+      </div>
+      <div class="mobile-book-bar" id="mobileBookBar">
+        <div class="mobile-bar-info">
+          <div class="mobile-bar-times" id="mobileTimes">${esc(formatCompactRange(`${def.startDate}T${def.startTime}`, `${def.endDate}T${def.endTime}`))}</div>
+          <div class="mobile-bar-reason${isMaint || !initialSlot.ok ? ' error' : ''}" id="mobileReason">${esc(initialSlot.message)}</div>
+        </div>
+        <button type="button" class="btn btn-primary" id="mobileBookBtn"${isMaint || !initialSlot.ok ? ' disabled' : ''}>预约借用</button>
+      </div>
+    </div>`;
+  }
+
+  function goBookWithSlot(eqId, start, end) {
+    requireBorrower(() => {
+      navigate(`#/book/${encodeURIComponent(eqId)}?from=${encodeURIComponent(start)}&to=${encodeURIComponent(end)}`);
+    });
+  }
+
+  function bindDetailPanel(eq) {
+    const startDate = document.getElementById('panelStartDate');
+    const startTime = document.getElementById('panelStartTime');
+    const endDate = document.getElementById('panelEndDate');
+    const endTime = document.getElementById('panelEndTime');
+    const slotLine = document.getElementById('panelSlotLine');
+    const panelBookBtn = document.getElementById('panelBookBtn');
+    const mobileBookBtn = document.getElementById('mobileBookBtn');
+    const mobileTimes = document.getElementById('mobileTimes');
+    const mobileReason = document.getElementById('mobileReason');
+    if (!startDate || !endDate || !slotLine) return;
+
+    function refresh() {
+      const st = equipmentStatus(eq);
+      if (st.key === 'maintenance') {
+        slotLine.className = 'slot-line error';
+        slotLine.innerHTML = `${icon('alert', 15)}<span>维护中，恢复时间待确认</span>`;
+        if (panelBookBtn) panelBookBtn.disabled = true;
+        if (mobileBookBtn) mobileBookBtn.disabled = true;
+        if (mobileReason) { mobileReason.textContent = '维护中，恢复时间待确认'; mobileReason.className = 'mobile-bar-reason error'; }
+        state.panelSlot = { start: '', end: '', ok: false };
+        return;
+      }
+      const start = `${startDate.value}T${startTime.value}`;
+      const end = `${endDate.value}T${endTime.value}`;
+      const res = validateSlot(eq, start, end);
+      slotLine.className = `slot-line ${res.ok ? 'ok' : 'error'}`;
+      slotLine.innerHTML = `${icon(res.ok ? 'checkCircle' : 'alert', 15)}<span>${esc(res.message)}</span>`;
+      if (panelBookBtn) panelBookBtn.disabled = !res.ok;
+      if (mobileBookBtn) mobileBookBtn.disabled = !res.ok;
+      if (mobileTimes) mobileTimes.textContent = formatCompactRange(start, end);
+      if (mobileReason) {
+        mobileReason.textContent = res.message;
+        mobileReason.className = `mobile-bar-reason${res.ok ? '' : ' error'}`;
+      }
+      state.panelSlot = { start, end, ok: res.ok };
+    }
+
+    [startDate, startTime, endDate, endTime].forEach((el) => {
+      el.addEventListener('change', refresh);
+      el.addEventListener('input', refresh);
+    });
+    const go = () => {
+      if (!state.panelSlot || !state.panelSlot.ok) return;
+      goBookWithSlot(eq.id, state.panelSlot.start, state.panelSlot.end);
+    };
+    if (panelBookBtn) panelBookBtn.addEventListener('click', go);
+    if (mobileBookBtn) mobileBookBtn.addEventListener('click', go);
+
+    document.querySelectorAll('[data-pick-day]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const date = btn.dataset.pickDay;
+        const pick = quickPickForDate(date);
+        if (!pick) return;
+        startDate.value = date;
+        endDate.value = date;
+        startTime.value = pick.startTime;
+        endTime.value = pick.endTime;
+        refresh();
+        if (window.matchMedia('(max-width: 1024px)').matches) {
+          const panel = document.querySelector('.booking-panel');
+          if (panel) panel.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        }
+      });
+    });
+    refresh();
+  }
+
+  /* ========================================================
+     九、页面渲染 · 预约确认
+     ======================================================== */
+  function messagePage({ iconName = 'box', title, message, actions = '' }) {
+    return `<div class="page"><div class="container"><div class="state-block">
+      <div class="state-icon">${icon(iconName, 32)}</div>
+      <h1 class="state-title">${esc(title)}</h1>
+      <p>${esc(message)}</p>
+      <div class="state-actions">${actions}</div>
+    </div></div></div>`;
+  }
+
+  function dataErrorPage() {
+    return messagePage({
+      iconName: 'alert',
+      title: '设备数据读取失败',
+      message: '本机浏览器里的演示数据格式异常。可以重试读取，或重置演示数据后继续。',
+      actions: `<button type="button" class="btn btn-primary" data-action="retry-load">重试读取</button><button type="button" class="btn btn-ghost" data-action="reset-demo">重置演示数据</button>`,
+    });
+  }
+
+  function buildBookingDraft(eq, route, identity) {
+    const def = detailDefaults(eq, route.params);
+    return {
+      equipmentId: eq.id,
+      startDate: def.startDate,
+      startTime: def.startTime,
+      endDate: def.endDate,
+      endTime: def.endTime,
+      department: identity.department,
+      purpose: '',
+    };
+  }
+
+  function bookingGateHTML(eq) {
+    const identity = getIdentity();
+    const isAdmin = identity && identity.role === 'admin';
+    return `<div class="page booking-page"><div class="container">
+      <a class="back-link" href="#/equipment/${encodeURIComponent(eq.id)}">${icon('arrowLeft', 16)}返回设备详情</a>
+      <div class="page-head"><div><h1 class="page-title">预约确认</h1></div></div>
+      <div class="gate-panel">
+        <span class="state-icon">${icon('user', 24)}</span>
+        <h2>${isAdmin ? '预约借用需使用借用人身份' : '选择借用人身份后继续'}</h2>
+        <p>${isAdmin ? '当前为管理员（陈静）身份。切换为演示借用人身份后，可继续填写「' + esc(eq.name) + '」的预约。' : '演示环境不连接真实登录。预约需要使用借用人身份，可直接以演示借用人林晓继续。'}</p>
+        <div class="state-actions">
+          <button type="button" class="btn btn-primary" data-action="pick-borrower">以林晓（借用人）身份继续</button>
+          <a class="btn btn-ghost" href="#/equipment/${encodeURIComponent(eq.id)}">返回设备详情</a>
+        </div>
+      </div>
+    </div></div>`;
+  }
+
+  function bookingFormHTML(eq, draft, identity) {
+    const start = `${draft.startDate}T${draft.startTime}`;
+    const end = `${draft.endDate}T${draft.endTime}`;
+    const slot = validateSlot(eq, start, end);
+    const deptOptions = [...new Set([identity.department, ...DEPARTMENTS])];
+    const today = shiftDate(0);
+    const maxDate = shiftDate(13);
+    const summaryPurpose = draft.purpose.trim() ? esc(draft.purpose.trim()) : '<span class="muted">待填写</span>';
+    return `<div class="page booking-page">
+      <div class="container">
+        <a class="back-link" href="#/equipment/${encodeURIComponent(eq.id)}">${icon('arrowLeft', 16)}返回设备详情</a>
+        <div class="page-head">
+          <div>
+            <h1 class="page-title">预约确认</h1>
+            <p class="page-lede">${esc(eq.name)} · 取用前请确认时间与使用信息。</p>
+          </div>
+        </div>
+        <div class="booking-grid">
+          <div class="booking-main">
+            <section class="form-section" aria-labelledby="bkTimeTitle">
+              <h2 id="bkTimeTitle">取用与归还时间</h2>
+              <p class="form-section-lede">档期开放未来 14 天；归还时间需晚于取用时间。</p>
+              <div class="form-fields two-col">
+                <div class="field">
+                  <label class="field-label" for="bkStartDate">取用日期</label>
+                  <div class="datetime-row">
+                    <input class="input" type="date" id="bkStartDate" name="startDate" min="${today}" max="${maxDate}" value="${esc(draft.startDate)}">
+                    <select class="select" id="bkStartTime" name="startTime" aria-label="取用时间">${timeOptionsHTML(draft.startTime)}</select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="bkEndDate">归还日期</label>
+                  <div class="datetime-row">
+                    <input class="input" type="date" id="bkEndDate" name="endDate" min="${today}" max="${maxDate}" value="${esc(draft.endDate)}">
+                    <select class="select" id="bkEndTime" name="endTime" aria-label="归还时间">${timeOptionsHTML(draft.endTime)}</select>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="form-section" aria-labelledby="bkInfoTitle">
+              <h2 id="bkInfoTitle">使用信息</h2>
+              <div class="form-fields">
+                <div class="field">
+                  <label class="field-label" for="bkBorrower">使用人</label>
+                  <input class="input" type="text" id="bkBorrower" name="borrower" autocomplete="name" value="${esc(identity.name)}" readonly aria-readonly="true">
+                  <span class="field-hint">使用人取自当前演示身份；可在右上角切换身份。</span>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="bkDepartment">所属院系或课题组<span class="req">（必填）</span></label>
+                  <select class="select" id="bkDepartment" name="department" aria-describedby="errDepartment">
+                    ${deptOptions.map((d) => `<option value="${esc(d)}"${d === draft.department ? ' selected' : ''}>${esc(d)}</option>`).join('')}
+                  </select>
+                  <p class="field-error" id="errDepartment" hidden></p>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="bkPurpose">用途<span class="req">（必填）</span></label>
+                  <textarea class="textarea" id="bkPurpose" name="purpose" maxlength="120" placeholder="例如：水样中药物残留含量测定…" aria-describedby="errPurpose">${esc(draft.purpose)}</textarea>
+                  <p class="field-error" id="errPurpose" hidden></p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="summary-panel" aria-labelledby="summaryTitle">
+            <h2 id="summaryTitle">预约摘要</h2>
+            <div class="summary-equipment">
+              <div class="summary-thumb"><img src="${esc(eq.image)}" width="1200" height="900" alt="${esc(eq.name)} 设备图"></div>
+              <div class="summary-equip-text">
+                <div class="summary-equip-name">${esc(eq.name)}</div>
+                <div class="summary-equip-meta"><span class="asset-plate">${esc(eq.id)}</span><span>${esc(eq.location)}</span></div>
+              </div>
+            </div>
+            <dl class="summary-list">
+              <div class="summary-row"><dt>取用时间</dt><dd id="sumStart">${esc(formatDateTimeCN(start))}</dd></div>
+              <div class="summary-row"><dt>归还时间</dt><dd id="sumEnd">${esc(formatDateTimeCN(end))}</dd></div>
+              <div class="summary-row"><dt>时长</dt><dd id="sumDuration">${esc(formatDuration(start, end))}</dd></div>
+              <div class="summary-row"><dt>使用人</dt><dd id="sumBorrower">${esc(identity.name)} · ${esc(draft.department)}</dd></div>
+              <div class="summary-row"><dt>用途</dt><dd id="sumPurpose">${summaryPurpose}</dd></div>
+            </dl>
+            <p class="slot-line ${slot.ok ? 'ok' : 'error'}" id="bkSlotLine" role="status" aria-live="polite">${icon(slot.ok ? 'checkCircle' : 'alert', 15)}<span>${esc(slot.message)}</span></p>
+            <div class="summary-actions summary-submit-wrap">
+              <button type="button" class="btn btn-primary btn-block" id="bookingSubmitBtn"${slot.ok ? '' : ' disabled'}>确认预约</button>
+            </div>
+            <p class="summary-note">演示环境中提交后状态为「待审核」，由管理员通过或拒绝。</p>
+          </aside>
+        </div>
+      </div>
+      <div class="mobile-book-bar" id="bookingMobileBar">
+        <div class="mobile-bar-info">
+          <div class="mobile-bar-times" id="bkMobileTimes">${esc(formatCompactRange(start, end))}</div>
+          <div class="mobile-bar-reason${slot.ok ? '' : ' error'}" id="bkMobileReason">${esc(slot.message)}</div>
+        </div>
+        <button type="button" class="btn btn-primary" id="bookingMobileBtn"${slot.ok ? '' : ' disabled'}>确认预约</button>
+      </div>
+    </div>`;
+  }
+
+  function bookingSuccessHTML(eq, booking) {
+    return `<div class="page booking-page"><div class="container">
+      <a class="back-link" href="#/equipment/${encodeURIComponent(eq.id)}">${icon('arrowLeft', 16)}返回设备详情</a>
+      <div class="success-panel">
+        <div class="success-icon">${icon('check', 30)}</div>
+        <h1 class="success-title">预约已提交，等待管理员审核</h1>
+        <p class="success-lede">管理员通过后，状态会变为「待取用」。请按预约时间到设备所在位置取用。</p>
+        <div class="success-card">
+          <dl class="summary-list">
+            <div class="summary-row"><dt>预约编号</dt><dd><span class="booking-number">${esc(booking.id)}</span></dd></div>
+            <div class="summary-row"><dt>设备</dt><dd>${esc(eq.name)} <span class="asset-plate">${esc(eq.id)}</span></dd></div>
+            <div class="summary-row"><dt>取用时间</dt><dd>${esc(formatRangeCN(booking.start, booking.end))}</dd></div>
+            <div class="summary-row"><dt>取用地点</dt><dd>${esc(eq.location)}</dd></div>
+            <div class="summary-row"><dt>使用人</dt><dd>${esc(booking.borrower)} · ${esc(booking.department)}</dd></div>
+            <div class="summary-row"><dt>用途</dt><dd>${esc(booking.purpose)}</dd></div>
+            <div class="summary-row"><dt>当前状态</dt><dd>${bookingStatusHTML(booking, true)}</dd></div>
+          </dl>
+        </div>
+        <div class="success-actions">
+          <a class="btn btn-primary" href="#/borrowings">查看我的借用</a>
+          <a class="btn btn-secondary" href="#/equipment">返回设备目录</a>
+        </div>
+      </div>
+    </div></div>`;
+  }
+
+  function viewBook(route) {
+    const eq = findEquipment(route.id);
+    if (!eq) {
+      return messagePage({
+        iconName: 'box',
+        title: '未找到这台设备',
+        message: '无法为不存在的设备提交预约。返回设备目录重新选择。',
+        actions: `<a class="btn btn-primary" href="#/equipment">浏览设备</a>`,
+      });
+    }
+    if (state.bookingSuccess && state.bookingSuccess.equipmentId === eq.id) {
+      const booking = findBooking(state.bookingSuccess.bookingId);
+      if (booking) return bookingSuccessHTML(eq, booking);
+    }
+    const identity = getIdentity();
+    if (!identity || identity.role !== 'borrower') return bookingGateHTML(eq);
+    const routeKey = location.hash;
+    if (!state.bookingDraft || state.bookingDraftKey !== routeKey || state.bookingDraft.equipmentId !== eq.id) {
+      state.bookingDraft = buildBookingDraft(eq, route, identity);
+      state.bookingDraftKey = routeKey;
+      state.bookingErrors = {};
+    }
+    return bookingFormHTML(eq, state.bookingDraft, identity);
+  }
+
+  function showFieldError(id, message) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = `${icon('alert', 15)}<span>${esc(message)}</span>`;
+    el.hidden = false;
+  }
+  function clearFieldError(id) {
+    const el = document.getElementById(id);
+    if (el) { el.hidden = true; el.innerHTML = ''; }
+  }
+
+  function bindBookingForm(eq) {
+    const startDate = document.getElementById('bkStartDate');
+    const startTime = document.getElementById('bkStartTime');
+    const endDate = document.getElementById('bkEndDate');
+    const endTime = document.getElementById('bkEndTime');
+    const dept = document.getElementById('bkDepartment');
+    const purpose = document.getElementById('bkPurpose');
+    const slotLine = document.getElementById('bkSlotLine');
+    const submitBtn = document.getElementById('bookingSubmitBtn');
+    const mobileBtn = document.getElementById('bookingMobileBtn');
+    const mobileTimes = document.getElementById('bkMobileTimes');
+    const mobileReason = document.getElementById('bkMobileReason');
+    if (!startDate || !purpose || !slotLine) return;
+    const draft = state.bookingDraft;
+    const identity = getIdentity();
+
+    function update() {
+      draft.startDate = startDate.value;
+      draft.startTime = startTime.value;
+      draft.endDate = endDate.value;
+      draft.endTime = endTime.value;
+      draft.department = dept.value;
+      draft.purpose = purpose.value;
+      const start = `${startDate.value}T${startTime.value}`;
+      const end = `${endDate.value}T${endTime.value}`;
+      const slot = validateSlot(eq, start, end);
+      slotLine.className = `slot-line ${slot.ok ? 'ok' : 'error'}`;
+      slotLine.innerHTML = `${icon(slot.ok ? 'checkCircle' : 'alert', 15)}<span>${esc(slot.message)}</span>`;
+      const sumStart = document.getElementById('sumStart');
+      const sumEnd = document.getElementById('sumEnd');
+      const sumDuration = document.getElementById('sumDuration');
+      const sumBorrower = document.getElementById('sumBorrower');
+      const sumPurpose = document.getElementById('sumPurpose');
+      if (sumStart) sumStart.textContent = parseLocal(start) ? formatDateTimeCN(start) : '请选择';
+      if (sumEnd) sumEnd.textContent = parseLocal(end) ? formatDateTimeCN(end) : '请选择';
+      if (sumDuration) sumDuration.textContent = formatDuration(start, end);
+      if (sumBorrower) sumBorrower.textContent = `${identity.name} · ${draft.department || '未选择院系'}`;
+      if (sumPurpose) sumPurpose.innerHTML = draft.purpose.trim() ? esc(draft.purpose.trim()) : '<span class="muted">待填写</span>';
+      if (submitBtn) submitBtn.disabled = !slot.ok || state.bookingSubmitting;
+      if (mobileBtn) mobileBtn.disabled = !slot.ok || state.bookingSubmitting;
+      if (mobileTimes) mobileTimes.textContent = formatCompactRange(start, end);
+      if (mobileReason) {
+        mobileReason.textContent = slot.message;
+        mobileReason.className = `mobile-bar-reason${slot.ok ? '' : ' error'}`;
+      }
+      if (draft.purpose.trim()) clearFieldError('errPurpose');
+      if (draft.department) clearFieldError('errDepartment');
+    }
+
+    [startDate, startTime, endDate, endTime].forEach((el) => {
+      el.addEventListener('change', update);
+      el.addEventListener('input', update);
+    });
+    dept.addEventListener('change', update);
+    purpose.addEventListener('input', update);
+
+    function submit() {
+      if (state.bookingSubmitting) return;
+      const start = `${draft.startDate}T${draft.startTime}`;
+      const end = `${draft.endDate}T${draft.endTime}`;
+      const slot = validateSlot(eq, start, end);
+      let firstInvalid = null;
+      clearFieldError('errPurpose');
+      clearFieldError('errDepartment');
+      purpose.removeAttribute('aria-invalid');
+      dept.removeAttribute('aria-invalid');
+      const p = draft.purpose.trim();
+      if (!p) {
+        showFieldError('errPurpose', '请填写用途，便于管理员审核');
+        purpose.setAttribute('aria-invalid', 'true');
+        firstInvalid = purpose;
+      } else if (p.length < 2) {
+        showFieldError('errPurpose', '用途至少写 2 个字');
+        purpose.setAttribute('aria-invalid', 'true');
+        firstInvalid = purpose;
+      }
+      if (!draft.department) {
+        showFieldError('errDepartment', '请选择所属院系或课题组');
+        dept.setAttribute('aria-invalid', 'true');
+        firstInvalid = firstInvalid || dept;
+      }
+      if (!slot.ok) {
+        slotLine.className = 'slot-line error';
+        slotLine.innerHTML = `${icon('alert', 15)}<span>${esc(slot.message)}</span>`;
+        firstInvalid = firstInvalid || startDate;
+      }
+      if (firstInvalid) { firstInvalid.focus(); return; }
+      state.bookingSubmitting = true;
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '提交中…'; }
+      if (mobileBtn) { mobileBtn.disabled = true; mobileBtn.textContent = '提交中…'; }
+      setTimeout(() => {
+        const seq = Number(state.data.nextSeq) || 4012;
+        const id = `BK-${seq}`;
+        state.data.nextSeq = seq + 1;
+        const booking = {
+          id,
+          equipmentId: eq.id,
+          userId: identity.id,
+          borrower: identity.name,
+          department: draft.department,
+          purpose: p,
+          start,
+          end,
+          status: 'pending',
+          createdAt: dtInput(new Date()),
+        };
+        state.data.bookings.push(booking);
+        saveData();
+        state.bookingSubmitting = false;
+        state.bookingDraft = null;
+        state.bookingDraftKey = null;
+        if (state.route.name === 'book' && state.route.id === eq.id) {
+          state.bookingSuccess = { equipmentId: eq.id, bookingId: id };
+          renderCurrent({ keepSuccess: true, focusMain: true });
+          toast('预约已提交，等待管理员审核', 'success');
+        } else {
+          toast('预约已提交，等待管理员审核', 'success');
+        }
+      }, 380);
+    }
+    if (submitBtn) submitBtn.addEventListener('click', submit);
+    if (mobileBtn) mobileBtn.addEventListener('click', submit);
+    update();
+  }
+
+  /* ========================================================
+     十、页面渲染 · 我的借用
+     ======================================================== */
+  function myBookings(userId) {
+    return state.data.bookings.filter((b) => b.userId === userId);
+  }
+
+  function borrowingsGateHTML(identity) {
+    const isAdmin = identity && identity.role === 'admin';
+    return `<div class="gate-panel">
+      <span class="state-icon">${icon('user', 24)}</span>
+      <h2>${isAdmin ? '当前为管理员身份' : '选择身份后查看我的借用'}</h2>
+      <p>${isAdmin ? '管理员身份（陈静）不查看个人借用。切换为演示借用人身份，可查看预约、借用与归还记录。' : '演示环境不连接真实登录。选择借用人身份后，可以查看自己的预约与借用记录。'}</p>
+      <div class="state-actions">
+        <button type="button" class="btn btn-primary" data-action="pick-borrower">以林晓（借用人）身份继续</button>
+        ${isAdmin ? `<a class="btn btn-ghost" href="#/admin">进入管理端</a>` : `<a class="btn btn-ghost" href="#/admin">进入管理端</a>`}
+      </div>
+    </div>`;
+  }
+
+  function borrowingsListHTML() {
+    const identity = getIdentity();
+    if (!identity) return '';
+    const tab = state.route.params.get('tab') || 'upcoming';
+    const list = myBookings(identity.id).filter((b) => bookingBucket(b) === tab);
+    list.sort((a, b) => {
+      if (tab === 'history') return String(b.returnedAt || b.cancelledAt || b.end).localeCompare(String(a.returnedAt || a.cancelledAt || a.end));
+      if (tab === 'due') {
+        const ao = bookingPhase(a) === 'overdue' ? 0 : 1;
+        const bo = bookingPhase(b) === 'overdue' ? 0 : 1;
+        return ao - bo || String(a.end).localeCompare(String(b.end));
+      }
+      return String(a.start).localeCompare(String(b.start));
+    });
+    if (!list.length) {
+      const copy = {
+        upcoming: ['暂无即将取用的预约', '提交预约并通过审核后，会在这里显示取用时间与地点。'],
+        active: ['当前没有借用中的设备', '取用登记后，借用中的设备会显示在这里。'],
+        due: ['没有待归还的设备', '临近归还时间或已逾期的借用会显示在这里。'],
+        history: ['还没有历史记录', '已归还或已取消的预约会保留在这里。'],
+      }[tab] || ['暂无记录', '浏览设备并提交预约后，记录会显示在这里。'];
+      return `<div class="state-block">
+        <div class="state-icon">${icon('box', 30)}</div>
+        <h2>${copy[0]}</h2>
+        <p>${copy[1]}</p>
+        <div class="state-actions"><a class="btn btn-primary" href="#/equipment">浏览设备</a></div>
+      </div>`;
+    }
+    return `<div class="borrow-list">${list.map((b) => {
+      const eq = findEquipment(b.equipmentId);
+      const phase = bookingPhase(b);
+      const canCancel = b.status === 'pending' || b.status === 'confirmed';
+      const canReturn = b.status === 'borrowed';
+      const assetId = eq ? eq.id : b.equipmentId;
+      const name = eq ? eq.name : '设备已删除';
+      const loc = eq ? eq.location : '—';
+      let actions = '';
+      if (canCancel) {
+        actions = state.confirmCancelId === b.id
+          ? `<div class="inline-confirm" role="group" aria-label="确认取消预约">
+              <span class="inline-confirm-text">取消后该时段将释放，确认取消这笔预约？</span>
+              <button type="button" class="btn btn-danger btn-sm" data-action="confirm-cancel" data-id="${esc(b.id)}">确认取消预约</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="keep-booking" data-id="${esc(b.id)}">保留预约</button>
+            </div>`
+          : `<button type="button" class="btn btn-ghost btn-sm" data-action="cancel-booking" data-id="${esc(b.id)}">取消预约</button>
+             <a class="btn btn-secondary btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>`;
+      } else if (canReturn) {
+        actions = `<button type="button" class="btn btn-secondary btn-sm" data-action="request-return" data-id="${esc(b.id)}">归还登记</button>
+          <a class="btn btn-ghost btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>`;
+      } else {
+        actions = `<a class="btn btn-secondary btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>`;
+      }
+      return `<article class="borrow-card" data-booking-id="${esc(b.id)}" aria-labelledby="borrowTitle-${esc(b.id)}">
+        <div class="borrow-thumb"><img src="${eq ? esc(eq.image) : 'assets/img/eq-hplc.svg'}" width="1200" height="900" alt="${esc(name)} 设备图" loading="lazy"></div>
+        <div class="borrow-main">
+          <div class="borrow-top">
+            <div class="borrow-title-row">
+              <h2 class="borrow-title" id="borrowTitle-${esc(b.id)}"><a href="#/equipment/${encodeURIComponent(assetId)}">${esc(name)}</a></h2>
+              <span class="asset-plate">${esc(assetId)}</span>
+            </div>
+            ${bookingStatusHTML(b, true)}
+          </div>
+          <div class="borrow-meta">
+            <div>${icon('calendar', 15)}<span>取用 <strong>${esc(formatDateTimeCN(b.start))}</strong></span></div>
+            <div>${icon('clock', 15)}<span>归还 <strong>${esc(formatDateTimeCN(b.end))}</strong>${phase === 'overdue' ? `（已逾期 ${daysOverdue(b.end)} 天）` : ''}</span></div>
+            <div>${icon('mapPin', 15)}<span>取用地点 <strong>${esc(loc)}</strong></span></div>
+            <div>${icon('clipboard', 15)}<span>用途 <strong>${esc(b.purpose)}</strong></span></div>
+          </div>
+          ${b.status === 'returned' && b.returnedAt ? `<p class="borrow-cancel-reason">归还时间：${esc(formatDateTimeCN(b.returnedAt))}</p>` : ''}
+          ${b.status === 'cancelled' && b.cancelReason ? `<p class="borrow-cancel-reason">取消原因：${esc(b.cancelReason)}</p>` : ''}
+          <div class="borrow-actions">${actions}</div>
+        </div>
+      </article>`;
+    }).join('')}</div>`;
+  }
+
+  function viewBorrowings(route) {
+    const identity = getIdentity();
+    const head = `<div class="page borrowings-page"><div class="container">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">我的借用</h1>
+          <p class="page-lede">查看预约状态、取用时间与归还记录。</p>
+        </div>
+        ${identity && identity.role === 'borrower' ? `<div class="identity-inline">${icon('user', 16)}<span>${esc(identity.name)} · ${esc(identity.department)}</span><button type="button" class="btn btn-ghost btn-sm" data-action="open-identity">切换身份</button></div>` : ''}
+      </div>`;
+    if (!identity || identity.role !== 'borrower') {
+      return `${head}${borrowingsGateHTML(identity)}</div></div>`;
+    }
+    const tabParam = route.params.get('tab');
+    const tab = BOOKING_BUCKETS.some((t) => t.key === tabParam) ? tabParam : 'upcoming';
+    const mine = myBookings(identity.id);
+    const counts = {};
+    BOOKING_BUCKETS.forEach((t) => { counts[t.key] = mine.filter((b) => bookingBucket(b) === t.key).length; });
+    const tabs = `<div class="borrow-tabs-wrap"><nav class="segmented" aria-label="借用状态">
+      ${BOOKING_BUCKETS.map((t) => `<a href="#/borrowings?tab=${t.key}"${tab === t.key ? ' aria-current="page"' : ''}>${t.label}<span class="seg-count">${counts[t.key] || 0}</span></a>`).join('')}
+    </nav></div>`;
+    return `${head}
+      ${tabs}
+      <div id="borrowingsListWrap">${borrowingsListHTML()}</div>
+    </div></div>`;
+  }
+
+  function refreshBorrowings(focusSelector) {
+    const wrap = document.getElementById('borrowingsListWrap');
+    if (!wrap) return;
+    wrap.innerHTML = borrowingsListHTML();
+    if (focusSelector) {
+      const target = wrap.querySelector(focusSelector);
+      if (target) target.focus({ preventScroll: true });
+    }
+  }
+
+  /* ========================================================
+     十一、页面渲染 · 管理端
+     ======================================================== */
+  function adminTodoData() {
+    const now = new Date();
+    const all = state.data.bookings;
+    const pending = all.filter((b) => b.status === 'pending').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    const pickup = all.filter((b) => b.status === 'confirmed').sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    const overdue = all.filter((b) => b.status === 'borrowed' && parseLocal(b.end) < now).sort((a, b) => String(a.end).localeCompare(String(b.end)));
+    const dueSoon = all.filter((b) => b.status === 'borrowed' && parseLocal(b.end) >= now && isDueSoon(b, now)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    return { pending, pickup, overdue, dueSoon };
+  }
+
+  function adminSummaryLine() {
+    const counts = { available: 0, borrowed: 0, maintenance: 0 };
+    state.data.equipment.forEach((e) => { counts[equipmentStatus(e).key] += 1; });
+    return `可借 ${counts.available} 台 · 已借出 ${counts.borrowed} 台 · 维护中 ${counts.maintenance} 台`;
+  }
+
+  function todoPendingItemHTML(b) {
+    const eq = findEquipment(b.equipmentId);
+    const name = eq ? eq.name : '设备已删除';
+    const assetId = eq ? eq.id : b.equipmentId;
+    return `<li class="todo-item">
+      <div class="todo-main">
+        <div class="todo-title-row">
+          <span class="status status-pending status-sm">${icon('hourglass', 15)}<span>待审核</span></span>
+          <span class="todo-title">${esc(name)}</span>
+          <span class="asset-plate">${esc(assetId)}</span>
+        </div>
+        <p class="todo-meta">${esc(b.borrower)} · ${esc(b.department)} · ${esc(formatRangeCN(b.start, b.end))}</p>
+        <p class="todo-purpose">用途：${esc(b.purpose)}</p>
+      </div>
+      <div class="todo-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-action="approve-booking" data-id="${esc(b.id)}">通过预约</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="reject-booking" data-id="${esc(b.id)}">拒绝预约</button>
+      </div>
+    </li>`;
+  }
+  function todoPickupItemHTML(b) {
+    const eq = findEquipment(b.equipmentId);
+    const name = eq ? eq.name : '设备已删除';
+    const assetId = eq ? eq.id : b.equipmentId;
+    const blocked = eq ? !!ongoingMaintenance(eq.id) : false;
+    return `<li class="todo-item">
+      <div class="todo-main">
+        <div class="todo-title-row">
+          <span class="status status-confirmed status-sm">${icon('calendar', 15)}<span>待取用</span></span>
+          <span class="todo-title">${esc(name)}</span>
+          <span class="asset-plate">${esc(assetId)}</span>
+        </div>
+        <p class="todo-meta">${esc(b.borrower)} · ${esc(b.department)} · ${esc(formatRangeCN(b.start, b.end))}</p>
+        <p class="todo-purpose">用途：${esc(b.purpose)}</p>
+      </div>
+      <div class="todo-actions">
+        ${blocked
+          ? `<button type="button" class="btn btn-primary btn-sm" disabled>登记取用</button><span class="pending-flag">设备维护中，暂不可取用</span>`
+          : `<button type="button" class="btn btn-primary btn-sm" data-action="pickup-booking" data-id="${esc(b.id)}">登记取用</button>`}
+      </div>
+    </li>`;
+  }
+  function todoOverdueItemHTML(b) {
+    const eq = findEquipment(b.equipmentId);
+    const name = eq ? eq.name : '设备已删除';
+    const assetId = eq ? eq.id : b.equipmentId;
+    return `<li class="todo-item">
+      <div class="todo-main">
+        <div class="todo-title-row">
+          <span class="status status-overdue status-sm">${icon('alert', 15)}<span>已逾期</span></span>
+          <span class="todo-title">${esc(name)}</span>
+          <span class="asset-plate">${esc(assetId)}</span>
+        </div>
+        <p class="todo-meta">借用人 ${esc(b.borrower)} · ${esc(b.department)} · 联系方式 <span class="pending-flag">[待确认]</span></p>
+        <p class="todo-meta">应还 ${esc(formatDateTimeCN(b.end))} · 已逾期 ${daysOverdue(b.end)} 天</p>
+        <p class="todo-purpose">用途：${esc(b.purpose)}</p>
+      </div>
+      <div class="todo-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-action="request-return" data-id="${esc(b.id)}">登记归还</button>
+        <a class="btn btn-ghost btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>
+      </div>
+    </li>`;
+  }
+  function todoDueItemHTML(b) {
+    const eq = findEquipment(b.equipmentId);
+    const name = eq ? eq.name : '设备已删除';
+    const assetId = eq ? eq.id : b.equipmentId;
+    return `<li class="todo-item">
+      <div class="todo-main">
+        <div class="todo-title-row">
+          <span class="status status-borrowing status-sm">${icon('clock', 15)}<span>借用中</span></span>
+          <span class="todo-title">${esc(name)}</span>
+          <span class="asset-plate">${esc(assetId)}</span>
+        </div>
+        <p class="todo-meta">借用人 ${esc(b.borrower)} · ${esc(b.department)} · 应还 ${esc(formatDateTimeCN(b.end))}（${dueSoonLabel(b.end)}）</p>
+        <p class="todo-purpose">用途：${esc(b.purpose)}</p>
+      </div>
+      <div class="todo-actions">
+        <button type="button" class="btn btn-primary btn-sm" data-action="request-return" data-id="${esc(b.id)}">登记归还</button>
+        <a class="btn btn-ghost btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>
+      </div>
+    </li>`;
+  }
+
+  function todoGroupHTML(key, title, items) {
+    if (!items.length) return '';
+    return `<section class="todo-group" aria-labelledby="todoTitle-${key}">
+      <div class="todo-group-head"><h3 class="todo-group-title" id="todoTitle-${key}">${title} <span class="todo-count">${items.length}</span></h3></div>
+      <ul class="todo-list">${items.join('')}</ul>
+    </section>`;
+  }
+
+  function ledgerRowHTML(eq) {
+    const st = equipmentStatus(eq);
+    const borrow = currentBorrow(eq.id);
+    const maint = ongoingMaintenance(eq.id);
+    const hay = [eq.id, eq.name, eq.model, eq.category, eq.location, eq.owner, borrow ? borrow.borrower : '', borrow ? borrow.department : ''].join(' ').toLowerCase();
+    let action = '';
+    if (st.key === 'available') action = `<button type="button" class="btn btn-ghost btn-sm" data-action="set-maintenance" data-id="${esc(eq.id)}">设为维护中</button>`;
+    else if (st.key === 'borrowed' && borrow) action = `<button type="button" class="btn btn-secondary btn-sm" data-action="request-return" data-id="${esc(borrow.id)}">登记归还</button>`;
+    else if (st.key === 'maintenance' && maint) action = `<button type="button" class="btn btn-secondary btn-sm" data-action="end-maintenance" data-id="${esc(maint.id)}">结束维护</button>`;
+    return `<tr data-row-equipment="${esc(eq.id)}" data-equipment-id="${esc(eq.id)}" data-status-key="${st.key}" data-text="${esc(hay)}">
+      <td data-label="设备">
+        <div class="ledger-equip">
+          <button type="button" class="row-name-btn" data-action="open-equipment-drawer" data-id="${esc(eq.id)}">${esc(eq.name)}</button>
+          <span class="ledger-model">${esc(eq.model)}</span>
+        </div>
+      </td>
+      <td data-label="资产编号"><span class="asset-plate">${esc(eq.id)}</span></td>
+      <td data-label="状态">${equipStatusHTML(st.key, true)}</td>
+      <td data-label="位置">${esc(eq.location)}</td>
+      <td data-label="当前借用人">${borrow ? `<span class="ledger-person">${esc(borrow.borrower)}</span>` : '—'}</td>
+      <td data-label="到期时间">${borrow ? esc(formatDateTimeCN(borrow.end)) : '—'}</td>
+      <td data-label="操作"><div class="ledger-actions">${action}</div></td>
+    </tr>`;
+  }
+
+  function adminMaintenanceHTML() {
+    const ongoing = state.data.maintenance.filter((m) => m.status === 'ongoing').sort((a, b) => String(b.start).localeCompare(String(a.start)));
+    const done = state.data.maintenance.filter((m) => m.status === 'done').sort((a, b) => String(b.end || b.start).localeCompare(String(a.end || a.start))).slice(0, 2);
+    return `<section class="admin-section" id="admin-maintenance" aria-labelledby="maintTitle">
+      <div class="admin-section-head">
+        <h2 class="admin-section-title" id="maintTitle">维护</h2>
+        <p class="admin-section-note">${ongoing.length ? `${ongoing.length} 台设备维护中` : '当前没有设备维护中'}</p>
+      </div>
+      <div class="maintenance-list">
+        ${ongoing.length ? ongoing.map((m) => {
+          const eq = findEquipment(m.equipmentId);
+          const name = eq ? eq.name : '设备已删除';
+          const assetId = eq ? eq.id : m.equipmentId;
+          return `<div class="maintenance-item">
+            <div class="maint-main">
+              <div class="maint-title-row">
+                <span class="status status-maintenance status-sm">${icon('wrench', 15)}<span>维护中</span></span>
+                <span class="maint-title">${esc(name)}</span>
+                <span class="asset-plate">${esc(assetId)}</span>
+              </div>
+              <p class="maint-meta">自 ${esc(formatDateTimeCN(m.start))} 起 · ${esc(m.note || '维护说明 [待确认]')}</p>
+            </div>
+            <div class="maint-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-action="end-maintenance" data-id="${esc(m.id)}">结束维护</button>
+              <a class="btn btn-ghost btn-sm" href="#/equipment/${encodeURIComponent(assetId)}">查看设备</a>
+            </div>
+          </div>`;
+        }).join('') : `<div class="empty-inline">当前没有设备处于维护中</div>`}
+      </div>
+      ${done.length ? `<h3 class="maint-history-title">最近完成</h3>
+      <div class="maintenance-list">
+        ${done.map((m) => {
+          const eq = findEquipment(m.equipmentId);
+          return `<div class="maintenance-item">
+            <div class="maint-main">
+              <div class="maint-title-row">
+                <span class="status status-returned status-sm">${icon('checkCircle', 15)}<span>已完成</span></span>
+                <span class="maint-title">${esc(eq ? eq.name : '设备已删除')}</span>
+                <span class="asset-plate">${esc(eq ? eq.id : m.equipmentId)}</span>
+              </div>
+              <p class="maint-meta">${esc(formatDateTimeCN(m.start))} 至 ${esc(formatDateTimeCN(m.end || m.start))} · ${esc(m.note || '维护记录')}</p>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>` : ''}
+    </section>`;
+  }
+
+  function viewAdmin() {
+    const identity = getIdentity();
+    if (!identity || identity.role !== 'admin') {
+      const isBorrower = identity && identity.role === 'borrower';
+      return `<div class="page admin-page"><div class="container">
+        <div class="page-head"><div><h1 class="page-title">管理端</h1><p class="page-lede">审核预约、登记取用与归还，管理设备状态与维护。</p></div></div>
+        <div class="gate-panel">
+          <span class="state-icon">${icon('shield', 24)}</span>
+          <h2>管理端仅对设备管理员开放</h2>
+          <p>${isBorrower ? '当前为借用人（林晓）身份。演示环境不连接真实登录，可切换为演示管理员查看管理端。' : '演示环境不连接真实登录。选择演示管理员身份后，可审核预约、登记取用与归还。'}</p>
+          <div class="state-actions">
+            <button type="button" class="btn btn-primary" data-action="become-admin">以陈静（设备管理员）身份查看</button>
+            <a class="btn btn-ghost" href="#/equipment">返回设备目录</a>
+          </div>
+        </div>
+      </div></div>`;
+    }
+    const todo = adminTodoData();
+    const totalTodo = todo.pending.length + todo.pickup.length + todo.overdue.length + todo.dueSoon.length;
+    const todoPanel = totalTodo === 0
+      ? `<div class="todo-panel"><div class="admin-all-clear">${icon('checkCircle', 22)}<span>今天没有待办</span></div></div>`
+      : `<div class="todo-panel">
+          ${todoGroupHTML('pending', '待审核', todo.pending.map(todoPendingItemHTML))}
+          ${todoGroupHTML('pickup', '待取用', todo.pickup.map(todoPickupItemHTML))}
+          ${todoGroupHTML('overdue', '已逾期', todo.overdue.map(todoOverdueItemHTML))}
+          ${todoGroupHTML('due', '待归还', todo.dueSoon.map(todoDueItemHTML))}
+        </div>`;
+    return `<div class="page admin-page"><div class="container">
+      <div class="admin-head">
+        <div>
+          <h1 class="page-title">管理端</h1>
+          <p class="page-lede">审核预约、登记取用与归还，管理设备状态与维护。</p>
+        </div>
+        <p class="admin-summary">${esc(adminSummaryLine())}</p>
+      </div>
+
+      <section class="admin-section" id="admin-todo" aria-labelledby="todoTitle">
+        <div class="admin-section-head">
+          <h2 class="admin-section-title" id="todoTitle">今日待办</h2>
+          <p class="admin-section-note">${totalTodo ? `共 ${totalTodo} 项待办` : '今日无待办'}</p>
+        </div>
+        ${todoPanel}
+      </section>
+
+      <section class="admin-section" id="admin-ledger" aria-labelledby="ledgerTitle">
+        <div class="admin-section-head">
+          <h2 class="admin-section-title" id="ledgerTitle">设备台账</h2>
+        </div>
+        <div class="ledger-panel">
+          <div class="ledger-toolbar">
+            <div class="field">
+              <label class="field-label" for="adminEqSearch">搜索设备</label>
+              <div class="search-wrap">
+                <span class="search-icon">${icon('search', 17)}</span>
+                <input class="input" id="adminEqSearch" name="equipmentQuery" type="search" placeholder="名称、编号、位置或借用人…" autocomplete="off">
+              </div>
+            </div>
+            <div class="field select-field">
+              <label class="field-label" for="adminEqStatus">状态</label>
+              <select class="select" id="adminEqStatus" name="status">
+                <option value="all">全部状态</option>
+                <option value="available">可借</option>
+                <option value="borrowed">已借出</option>
+                <option value="maintenance">维护中</option>
+              </select>
+            </div>
+          </div>
+          <p class="ledger-result-note" id="ledgerCount">共 ${state.data.equipment.length} 台设备</p>
+          <div class="ledger-table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr><th scope="col">设备</th><th scope="col">资产编号</th><th scope="col">状态</th><th scope="col">位置</th><th scope="col">当前借用人</th><th scope="col">到期时间</th><th scope="col">操作</th></tr>
+              </thead>
+              <tbody id="ledgerBody">${sortedEquipment().map(ledgerRowHTML).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      ${adminMaintenanceHTML()}
+    </div></div>`;
+  }
+
+  function bindAdminControls() {
+    const search = document.getElementById('adminEqSearch');
+    const statusSel = document.getElementById('adminEqStatus');
+    if (!search && !statusSel) return;
+    function applyFilter() {
+      const q = (search ? search.value : '').trim().toLowerCase();
+      const st = statusSel ? statusSel.value : 'all';
+      const body = document.getElementById('ledgerBody');
+      if (!body) return;
+      let shown = 0;
+      body.querySelectorAll('tr[data-equipment-id]').forEach((tr) => {
+        const ok = (!q || (tr.dataset.text || '').includes(q)) && (st === 'all' || tr.dataset.statusKey === st);
+        tr.hidden = !ok;
+        if (ok) shown++;
+      });
+      const total = state.data.equipment.length;
+      const count = document.getElementById('ledgerCount');
+      if (count) count.textContent = (!q && st === 'all') ? `共 ${total} 台设备` : `筛选结果 ${shown} 台 · 共 ${total} 台`;
+      let emptyRow = body.querySelector('.ledger-empty-row');
+      if (!shown) {
+        if (!emptyRow) {
+          emptyRow = document.createElement('tr');
+          emptyRow.className = 'ledger-empty-row';
+          emptyRow.innerHTML = `<td colspan="7"><div class="ledger-empty">没有符合条件的设备，调整搜索词或状态筛选</div></td>`;
+          body.appendChild(emptyRow);
+        }
+      } else if (emptyRow) {
+        emptyRow.remove();
+      }
+    }
+    if (search) search.addEventListener('input', applyFilter);
+    if (statusSel) statusSel.addEventListener('change', applyFilter);
+  }
+
+  /* ========================================================
+     十二、交互动作
+     ======================================================== */
+  function approveBooking(id) {
+    const b = findBooking(id);
+    if (!b || b.status !== 'pending') return;
+    b.status = 'confirmed';
+    b.reviewedAt = dtInput(new Date());
+    saveData();
+    renderCurrent({ preserveScroll: true, focusMain: true });
+    toast(`已通过预约：${eqName(b.equipmentId)} · ${b.borrower}`, 'success');
+  }
+
+  function openRejectDialog(id) {
+    const b = findBooking(id);
+    if (!b || b.status !== 'pending') return;
+    const eq = findEquipment(b.equipmentId);
+    openDialog({
+      title: '拒绝预约',
+      description: `拒绝 ${esc(b.borrower)} 对「${esc(eq ? eq.name : b.equipmentId)}」的预约（${esc(formatRangeCN(b.start, b.end))}）。`,
+      size: 'sm',
+      body: `<div class="field">
+        <label class="field-label" for="rejectReason">拒绝原因<span class="req">（必填）</span></label>
+        <textarea class="textarea" id="rejectReason" name="rejectReason" maxlength="120" placeholder="例如：该时段设备正在校准，请改约其他时间…" aria-describedby="rejectError"></textarea>
+        <p class="field-error" id="rejectError" hidden></p>
+      </div>`,
+      actions: `<button type="button" class="btn btn-ghost" data-cancel>保留预约</button><button type="button" class="btn btn-danger" data-confirm>拒绝预约</button>`,
+      onMount(dlg) {
+        const reason = dlg.querySelector('#rejectReason');
+        const error = dlg.querySelector('#rejectError');
+        const cancel = dlg.querySelector('[data-cancel]');
+        const confirm = dlg.querySelector('[data-confirm]');
+        cancel.addEventListener('click', closeDialog);
+        confirm.addEventListener('click', () => {
+          const val = reason.value.trim();
+          if (!val) {
+            error.innerHTML = `${icon('alert', 15)}<span>请填写拒绝原因，借用人会在「我的借用」看到该说明</span>`;
+            error.hidden = false;
+            reason.setAttribute('aria-invalid', 'true');
+            reason.focus();
+            return;
+          }
+          b.status = 'cancelled';
+          b.cancelReason = val;
+          b.cancelledAt = dtInput(new Date());
+          b.reviewedAt = dtInput(new Date());
+          saveData();
+          closeDialog();
+          renderCurrent({ preserveScroll: true, focusMain: true });
+          toast(`已拒绝预约：${eq ? eq.name : b.equipmentId}`, 'info');
+        });
+        reason.addEventListener('input', () => {
+          if (reason.value.trim()) { error.hidden = true; reason.removeAttribute('aria-invalid'); }
+        });
+        reason.focus();
+      },
+    });
+    const reasonEl = document.getElementById('rejectReason');
+    if (reasonEl) reasonEl.focus();
+  }
+
+  function pickupBooking(id) {
+    const b = findBooking(id);
+    if (!b || b.status !== 'confirmed') return;
+    const eq = findEquipment(b.equipmentId);
+    if (!eq) { toast('设备不存在或已被移除', 'error'); return; }
+    if (ongoingMaintenance(eq.id)) {
+      toast('设备处于维护中，暂不可登记取用，请先结束维护', 'error');
+      return;
+    }
+    b.status = 'borrowed';
+    b.pickedUpAt = dtInput(new Date());
+    saveData();
+    renderCurrent({ preserveScroll: true, focusMain: true });
+    toast(`已登记取用：${eq.name} · ${b.borrower}`, 'success');
+  }
+
+  function returnBooking(id) {
+    const b = findBooking(id);
+    if (!b || b.status !== 'borrowed') return;
+    b.status = 'returned';
+    b.returnedAt = dtInput(new Date());
+    saveData();
+    renderCurrent({ preserveScroll: true, focusMain: true });
+    toast(`已登记归还：${eqName(b.equipmentId)}`, 'success');
+  }
+
+  function requestReturn(id) {
+    const b = findBooking(id);
+    if (!b || b.status !== 'borrowed') return;
+    const eq = findEquipment(b.equipmentId);
+    if (document.querySelector('#dialogRoot dialog')) closeDialog();
+    const overdue = parseLocal(b.end) < new Date();
+    openConfirm({
+      title: '登记归还',
+      description: `<p>确认「${esc(eq ? eq.name : b.equipmentId)}」（<span class="asset-plate">${esc(b.equipmentId)}</span>）已归还至 ${esc(eq ? eq.location : '取用地点')}？</p>
+        <p class="dialog-note">归还时间记录为 ${esc(formatDateTimeCN(dtInput(new Date())))}。${overdue ? `本次借用已逾期 ${daysOverdue(b.end)} 天。` : ''}归还后设备状态恢复为「可借」（如有其他借用记录除外）。</p>`,
+      confirmLabel: '确认归还',
+      onConfirm() { returnBooking(id); },
+    });
+  }
+
+  function cancelBooking(id) {
+    const b = findBooking(id);
+    if (!b || !['pending', 'confirmed'].includes(b.status)) return;
+    b.status = 'cancelled';
+    b.cancelledAt = dtInput(new Date());
+    b.cancelReason = '借用人自行取消';
+    state.confirmCancelId = null;
+    saveData();
+    renderCurrent({ preserveScroll: true, focusMain: true });
+    toast(`已取消预约：${eqName(b.equipmentId)}`, 'info');
+  }
+
+  function confirmSetMaintenance(eqId) {
+    const eq = findEquipment(eqId);
+    if (!eq) return;
+    if (document.querySelector('#dialogRoot dialog')) closeDialog();
+    const st = equipmentStatus(eq);
+    if (st.key === 'maintenance') return;
+    openConfirm({
+      title: '设为维护中',
+      description: `<p>将「${esc(eq.name)}」（<span class="asset-plate">${esc(eq.id)}</span>）设为维护中后，这台设备将暂停被预约。</p>
+        <p class="dialog-note">已有的待取用预约不会被自动取消，但无法登记取用，需要你联系借用人改约。维护说明可在记录中补充。</p>`,
+      confirmLabel: '设为维护中',
+      onConfirm() {
+        state.data.maintenance.push({
+          id: `MT-${Date.now()}`,
+          equipmentId: eq.id,
+          status: 'ongoing',
+          start: dtInput(new Date()),
+          end: '',
+          note: '',
+          technician: '',
+        });
+        saveData();
+        renderCurrent({ preserveScroll: true, focusMain: true });
+        toast(`已设为维护中：${eq.name}`, 'info');
+      },
+    });
+  }
+
+  function confirmEndMaintenance(maintId) {
+    const m = state.data.maintenance.find((x) => x.id === maintId);
+    if (!m || m.status !== 'ongoing') return;
+    const eq = findEquipment(m.equipmentId);
+    const name = eq ? eq.name : m.equipmentId;
+    if (document.querySelector('#dialogRoot dialog')) closeDialog();
+    const hasBorrow = eq ? !!currentBorrow(eq.id) : false;
+    openConfirm({
+      title: '结束维护',
+      description: `<p>确认结束「${esc(name)}」（<span class="asset-plate">${esc(eq ? eq.id : m.equipmentId)}</span>）的维护？</p>
+        <p class="dialog-note">${hasBorrow ? '结束后这台设备将恢复为当前借用状态（已借出）。' : '结束后设备将恢复为「可借」，可被重新预约。'}</p>`,
+      confirmLabel: '结束维护',
+      onConfirm() {
+        m.status = 'done';
+        m.end = dtInput(new Date());
+        saveData();
+        renderCurrent({ preserveScroll: true, focusMain: true });
+        toast(`已结束维护：${name}`, 'success');
+      },
+    });
+  }
+
+  function askResetDemo() {
     openConfirm({
       title: '重置演示数据',
-      message: '确定要将所有数据恢复为初始演示状态吗？<br><span class="confirm-sub">你新增或修改的设备、借还记录与维护任务都会被清空，此操作无法撤销。</span>',
-      confirmText: '确认重置',
-      tone: 'danger',
+      description: '<p>将清空你在本机浏览器中新增的预约、审核与维护记录，恢复为初始演示数据。身份选择会保留。</p>',
+      confirmLabel: '重置演示数据',
+      danger: true,
       onConfirm() {
-        Object.assign(state, seedData());
-        state.filters = {
-          equipment: { q: '', category: '', status: '', cal: '' },
-          borrow: { q: '', tab: 'all' },
-          maintenance: { tab: 'all' },
-        };
-        state.assetHidden = false;
-        persist(); renderAll();
+        state.data = seedData();
+        state.dataError = false;
+        saveData();
+        state.catalog = { q: '', category: '', location: '', availability: 'all' };
+        state.catalogLoaded = true;
+        state.confirmCancelId = null;
+        state.bookingDraft = null;
+        state.bookingDraftKey = null;
+        state.bookingSuccess = null;
+        state.bookingSubmitting = false;
+        renderCurrent({ focusMain: false });
         toast('已重置为演示数据', 'info');
       },
     });
   }
 
+  function retryLoad() {
+    const res = loadData();
+    state.dataError = res.error;
+    if (!res.error) {
+      state.data = res.data;
+      renderCurrent({ preserveScroll: true, focusMain: false });
+      toast('已重新读取设备数据', 'success');
+    } else {
+      toast('仍然无法读取设备数据，可以重置演示数据', 'error');
+    }
+  }
+
+  function handleGenericIdentityPick(key) {
+    setIdentity(key);
+    closeDialog();
+    const routeName = state.route.name;
+    if (['admin', 'borrowings', 'book'].includes(routeName)) {
+      renderCurrent({ preserveScroll: true, focusMain: false, keepSuccess: routeName === 'book' && !!state.bookingSuccess });
+    } else {
+      toast(`已切换演示身份：${IDENTITIES[key].name}（${IDENTITIES[key].roleLabel}）`, 'info');
+    }
+  }
+
+  function openGenericIdentityDialog() {
+    openIdentityDialog({ mode: 'any', onPick: handleGenericIdentityPick });
+  }
+
+  function handleScrollTarget(target) {
+    const scrollToEl = () => {
+      const el = document.getElementById(target);
+      if (el) el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+    };
+    if (state.route.name === 'home') {
+      scrollToEl();
+    } else {
+      state.pendingScroll = target;
+      navigate('#/');
+    }
+  }
+
   /* ========================================================
-     十六、事件分发
+     十三、事件分发与渲染入口
      ======================================================== */
   const ACTIONS = {
-    'equipment-add': () => openEquipmentForm(),
-    'equipment-view': ({ id }) => openEquipmentDrawer(id),
-    'drawer-edit': ({ id }) => { closeDrawer(); openEquipmentForm(id); },
-    'drawer-borrow': ({ id }) => { closeDrawer(); openBorrowForm(id); },
-    'equipment-edit': ({ id }) => openEquipmentForm(id),
-    'equipment-delete': ({ id }) => deleteEquipment(id),
-    'equipment-reset': () => {
-      state.filters.equipment = { q: '', category: '', status: '', cal: '' };
-      renderEquipment();
+    'reset-demo': () => askResetDemo(),
+    'retry-load': () => retryLoad(),
+    'catalog-clear': () => clearCatalogFilters(true),
+    'catalog-availability': (ds) => setCatalogAvailability(ds.availability),
+    'open-identity': () => openGenericIdentityDialog(),
+    'pick-borrower': () => {
+      setIdentity('lin');
+      renderCurrent({ preserveScroll: false, focusMain: true });
     },
-    'borrow-equipment': ({ id }) => openBorrowForm(id),
-    'borrow-add': () => openBorrowForm(),
-    'borrow-return': ({ id }) => returnBorrow(id),
-    'borrow-delete': ({ id }) => deleteBorrow(id),
-    'borrow-reset': () => {
-      state.filters.borrow = { q: '', tab: 'all' };
-      renderBorrow();
+    'become-admin': () => {
+      setIdentity('chen');
+      renderCurrent({ preserveScroll: false, focusMain: true });
     },
-    'maint-add': () => openMaintenanceForm(),
-    'maint-start': ({ id }) => startMaintenance(id),
-    'maint-complete': ({ id }) => openCompleteMaintenance(id),
-    'maint-delete': ({ id }) => deleteMaintenance(id),
-    'maint-reset': () => {
-      state.filters.maintenance.tab = 'all';
-      renderMaintenance();
+    'become-borrower': () => {
+      setIdentity('lin');
+      renderCurrent({ preserveScroll: false, focusMain: true });
     },
+    'approve-booking': (ds) => approveBooking(ds.id),
+    'reject-booking': (ds) => openRejectDialog(ds.id),
+    'pickup-booking': (ds) => pickupBooking(ds.id),
+    'request-return': (ds) => requestReturn(ds.id),
+    'cancel-booking': (ds) => { state.confirmCancelId = ds.id; refreshBorrowings(`[data-action="confirm-cancel"][data-id="${ds.id}"]`); },
+    'keep-booking': (ds) => { state.confirmCancelId = null; refreshBorrowings(`[data-action="cancel-booking"][data-id="${ds.id}"]`); },
+    'confirm-cancel': (ds) => cancelBooking(ds.id),
+    'open-equipment-drawer': (ds) => openEquipmentDrawer(ds.id),
+    'set-maintenance': (ds) => confirmSetMaintenance(ds.id),
+    'end-maintenance': (ds) => confirmEndMaintenance(ds.id),
   };
 
-  function handleClick(e) {
+  function handleGlobalClick(e) {
+    const skipEl = e.target.closest('[data-skip-main]');
+    if (skipEl) {
+      e.preventDefault();
+      const mainEl = document.getElementById('main');
+      if (mainEl) {
+        mainEl.focus({ preventScroll: true });
+        mainEl.scrollIntoView({ block: 'start' });
+      }
+      return;
+    }
+    const scrollEl = e.target.closest('[data-scroll]');
+    if (scrollEl) {
+      e.preventDefault();
+      const target = scrollEl.dataset.scroll;
+      if (document.querySelector('#dialogRoot dialog')) closeDialog();
+      handleScrollTarget(target);
+      return;
+    }
     const actionEl = e.target.closest('[data-action]');
     if (actionEl) {
       const fn = ACTIONS[actionEl.dataset.action];
-      if (fn) fn(actionEl.dataset);
-      return;
-    }
-    const gotoEl = e.target.closest('[data-goto]');
-    if (gotoEl) {
-      const ds = gotoEl.dataset;
-      const view = ds.goto;
-      if (view === 'borrow') {
-        state.filters.borrow = { tab: ds.tab || 'all', q: ds.q || '' };
-      } else if (view === 'maintenance') {
-        state.filters.maintenance = { tab: ds.tab || 'all' };
-      } else if (view === 'equipment') {
-        const hasFilter = ds.category !== undefined || ds.status !== undefined || ds.cal !== undefined || ds.q !== undefined;
-        state.filters.equipment = hasFilter
-          ? { q: ds.q || '', category: ds.category || '', status: ds.status || '', cal: ds.cal || '' }
-          : { q: '', category: '', status: '', cal: '' };
-      }
-      navigate(view);
-    }
-  }
-
-  function openSidebar() {
-    document.getElementById('sidebar').classList.add('open');
-    document.getElementById('sidebarBackdrop').classList.add('show');
-  }
-  function closeSidebar() {
-    document.getElementById('sidebar').classList.remove('open');
-    document.getElementById('sidebarBackdrop').classList.remove('show');
-  }
-
-  /* ========================================================
-     十七、初始化
-     ======================================================== */
-  function init() {
-    hydrate();
-    hydrateIcons(document);
-
-    document.querySelectorAll('.nav-item').forEach(btn => {
-      btn.addEventListener('click', () => navigate(btn.dataset.view));
-    });
-    const brand = document.querySelector('.brand');
-    if (brand) brand.addEventListener('click', closeSidebar);
-
-    document.getElementById('quickAddBtn').addEventListener('click', () => openBorrowForm());
-    document.getElementById('exportBtn').addEventListener('click', exportData);
-    document.getElementById('resetBtn').addEventListener('click', resetDemo);
-    document.getElementById('menuBtn').addEventListener('click', openSidebar);
-    document.getElementById('sidebarBackdrop').addEventListener('click', closeSidebar);
-
-    document.addEventListener('click', handleClick);
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        if (modalOpen) closeModal();
-        else if (drawerOpen) closeDrawer();
+      if (fn) {
+        fn(actionEl.dataset, actionEl, e);
         return;
       }
-      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const t = e.target;
-        const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-        if (typing || modalOpen || drawerOpen) return;
-        const gi = document.getElementById('globalSearch');
-        if (gi && gi.offsetParent !== null) { e.preventDefault(); gi.focus(); gi.select(); }
+    }
+    const row = e.target.closest('[data-row-equipment]');
+    if (row && !e.target.closest('button, a, input, select, textarea, label')) {
+      openEquipmentDrawer(row.dataset.rowEquipment);
+    }
+  }
+
+  function renderIdentityButton() {
+    const content = document.getElementById('identityBtnContent');
+    const btn = document.getElementById('identityBtn');
+    if (!content || !btn) return;
+    const identity = getIdentity();
+    if (identity) {
+      content.innerHTML = `${icon('user', 16)}<span class="identity-label">${esc(identity.name)}</span><span class="identity-role">${esc(identity.roleLabel)}</span>`;
+      btn.setAttribute('aria-label', `当前演示身份：${identity.name}（${identity.roleLabel}）。点击切换`);
+    } else {
+      content.innerHTML = `${icon('user', 16)}<span class="identity-label">选择身份</span>`;
+      btn.setAttribute('aria-label', '选择演示身份');
+    }
+  }
+
+  function updateNav(route) {
+    const map = { equipment: 'equipment', detail: 'equipment', book: 'equipment', borrowings: 'borrowings', admin: 'admin' };
+    document.querySelectorAll('.site-nav a[data-nav]').forEach((a) => {
+      if (map[route.name] === a.dataset.nav) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  }
+
+  function syncCatalogFromRoute(route) {
+    const p = route.params;
+    state.catalog = {
+      q: p.get('q') || '',
+      category: p.get('category') || '',
+      location: p.get('location') || '',
+      availability: p.get('availability') || 'all',
+    };
+    if (!['all', 'available', 'borrowed', 'maintenance'].includes(state.catalog.availability)) state.catalog.availability = 'all';
+  }
+
+  function renderCurrent({ preserveScroll = false, focusMain = true, keepSuccess = false } = {}) {
+    const route = parseHash();
+    state.route = route;
+    if (!keepSuccess) state.bookingSuccess = null;
+    if (state.catalogTimer) { clearTimeout(state.catalogTimer); state.catalogTimer = null; }
+    if (state.dataError) {
+      updateNav(route);
+      renderIdentityButton();
+      const mainEl = document.getElementById('main');
+      mainEl.innerHTML = dataErrorPage();
+      document.body.dataset.route = 'error';
+      document.body.classList.remove('route-home');
+      document.title = '数据读取失败 · LabEquip';
+      if (!preserveScroll) window.scrollTo(0, 0);
+      return;
+    }
+    if (route.name !== 'book') state.bookingSubmitting = false;
+    document.body.classList.toggle('route-home', route.name === 'home');
+    document.body.dataset.route = route.name === 'detail' || route.name === 'equipment' || route.name === 'book' ? 'equipment' : route.name;
+    updateNav(route);
+    renderIdentityButton();
+    const mainEl = document.getElementById('main');
+    let html = '';
+    let title = 'LabEquip · 实验室设备共享与预约平台';
+    if (route.name === 'home') {
+      html = viewHome();
+      title = 'LabEquip · 实验室设备共享平台';
+    } else if (route.name === 'equipment') {
+      syncCatalogFromRoute(route);
+      if (!state.catalogLoaded) {
+        state.catalogTimer = setTimeout(() => {
+          state.catalogTimer = null;
+          state.catalogLoaded = true;
+          if (state.route.name === 'equipment') {
+            const body = document.getElementById('catalogBody');
+            if (body) {
+              body.innerHTML = catalogBodyHTML();
+              bindCatalogControls();
+            }
+          }
+        }, 280);
+      }
+      html = viewEquipment();
+      title = '设备目录 · LabEquip';
+    } else if (route.name === 'detail') {
+      const eq = findEquipment(route.id);
+      html = viewDetail(route);
+      title = `${eq ? eq.name : '未找到设备'} · LabEquip`;
+    } else if (route.name === 'book') {
+      const eq = findEquipment(route.id);
+      html = viewBook(route);
+      title = state.bookingSuccess ? '预约已提交 · LabEquip' : `${eq ? '预约 ' + eq.name : '预约'} · LabEquip`;
+    } else if (route.name === 'borrowings') {
+      html = viewBorrowings(route);
+      title = '我的借用 · LabEquip';
+    } else if (route.name === 'admin') {
+      html = viewAdmin();
+      title = '管理端 · LabEquip';
+    } else {
+      html = messagePage({
+        iconName: 'box',
+        title: '页面不存在',
+        message: '链接可能已失效，或地址输入有误。',
+        actions: `<a class="btn btn-primary" href="#/equipment">浏览设备</a><a class="btn btn-ghost" href="#/">返回首页</a>`,
+      });
+      title = '页面不存在 · LabEquip';
+    }
+    mainEl.innerHTML = html;
+    document.title = title;
+    if (route.name === 'equipment' && state.catalogLoaded) bindCatalogControls();
+    if (route.name === 'detail') {
+      const eq = findEquipment(route.id);
+      if (eq) bindDetailPanel(eq);
+    }
+    if (route.name === 'book') bindBookingFormRoute(route);
+    if (route.name === 'admin') bindAdminControls();
+    if (state.pendingScroll) {
+      const target = state.pendingScroll;
+      state.pendingScroll = null;
+      requestAnimationFrame(() => {
+        const el = document.getElementById(target);
+        if (el) el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      });
+    } else if (!preserveScroll) {
+      window.scrollTo(0, 0);
+    }
+    if (focusMain) {
+      try { mainEl.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function bindBookingFormRoute(route) {
+    if (state.bookingSuccess) return;
+    const identity = getIdentity();
+    if (!identity || identity.role !== 'borrower') return;
+    const eq = findEquipment(route.id);
+    if (!eq) return;
+    bindBookingForm(eq);
+  }
+
+  function init() {
+    state.identityId = loadIdentity();
+    const loaded = loadData();
+    state.data = loaded.data;
+    state.dataError = loaded.error;
+    state.catalogLoaded = false;
+
+    document.getElementById('identityBtn').addEventListener('click', openGenericIdentityDialog);
+    document.getElementById('menuBtn').addEventListener('click', openMobileMenu);
+    document.addEventListener('click', handleGlobalClick);
+
+    window.addEventListener('hashchange', () => {
+      if (document.querySelector('#dialogRoot dialog')) closeDialog();
+      state.confirmCancelId = null;
+      state.bookingSubmitting = false;
+      renderCurrent({ focusMain: true });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.querySelector('#dialogRoot dialog')) {
+        e.preventDefault();
+        closeDialog();
       }
     });
 
-    /* 全局搜索：输入设备 / 编号 / 负责人等，回车跳转设备台账并筛选 */
-    const gsForm = document.getElementById('globalSearchForm');
-    const gsInput = document.getElementById('globalSearch');
-    if (gsForm && gsInput) {
-      gsForm.addEventListener('submit', e => {
-        e.preventDefault();
-        const q = gsInput.value.trim();
-        state.filters.equipment = { q, category: '', status: '', cal: '' };
-        navigate('equipment');
-      });
-      gsInput.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { gsInput.value = ''; gsInput.blur(); }
-      });
-    }
-    window.addEventListener('hashchange', () => {
-      state.view = viewFromHash();
-      closeSidebar();
-      renderAll();
-    });
-
-    state.view = viewFromHash();
-    renderAll();
+    renderCurrent({ focusMain: false });
   }
 
   if (document.readyState === 'loading') {

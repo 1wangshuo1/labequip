@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img">
+  
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3f4f6"/><stop offset="1" stop-color="#e7e8eb"/>
+    </linearGradient>
+    <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdfdfe"/><stop offset=".55" stop-color="#f0f1f4"/><stop offset="1" stop-color="#dfe2e7"/>
+    </linearGradient>
+    <linearGradient id="gFront2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f7f9"/><stop offset="1" stop-color="#d6dae0"/>
+    </linearGradient>
+    <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebef"/>
+    </linearGradient>
+    <linearGradient id="gSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9ced6"/><stop offset="1" stop-color="#aeb4be"/>
+    </linearGradient>
+    <linearGradient id="gDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d3f45"/><stop offset="1" stop-color="#1b1c1f"/>
+    </linearGradient>
+    <linearGradient id="gGlass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#edf3f8" stop-opacity=".92"/><stop offset="1" stop-color="#c6d4e0" stop-opacity=".72"/>
+    </linearGradient>
+    <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e8eaee"/><stop offset=".5" stop-color="#cfd3da"/><stop offset="1" stop-color="#e2e5e9"/>
+    </linearGradient>
+    <linearGradient id="gBottle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset="1" stop-color="#cfd9e3" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="gShelf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dce1"/><stop offset="1" stop-color="#c4c8d0"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#1d1d1f" stop-opacity=".28"/><stop offset=".6" stop-color="#1d1d1f" stop-opacity=".12"/><stop offset="1" stop-color="#1d1d1f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <ellipse cx="600" cy="130" rx="640" ry="220" fill="url(#floor)"/>
+  <ellipse cx="600" cy="782" rx="360" ry="46" fill="url(#shadow)"/>
+  
+  <!-- main unit -->
+  <rect x="372" y="190" width="372" height="420" rx="34" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
+  <rect x="372" y="190" width="372" height="96" rx="34" fill="#f8f9fb"/>
+  <line x1="372" y1="286" x2="744" y2="286" stroke="#00000012" stroke-width="1.5"/>
+  <rect x="404" y="216" width="142" height="48" rx="9" fill="#1b1c1f"/>
+  <rect x="409" y="221" width="132" height="38" rx="7" fill="#2c2f35"/>
+  <rect x="414" y="226" width="48.28" height="4" rx="2" fill="#ffffff" opacity=".32"/>
+  <rect x="414" y="235" width="31.24" height="4" rx="2" fill="#0066cc" opacity=".75"/>
+  <circle cx="602" cy="240" r="18" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+  <circle cx="602" cy="240" r="4" fill="#7e8792"/>
+  <circle cx="668" cy="240" r="7" fill="#0066cc"/>
+  <!-- dispenser recess -->
+  <rect x="410" y="318" width="296" height="212" rx="20" fill="#eef0f3" stroke="#00000012" stroke-width="1.5"/>
+  <rect x="432" y="342" width="252" height="164" rx="14" fill="#e3e7ec" stroke="#00000012" stroke-width="1.5"/>
+  <!-- dispensing arm -->
+  <path d="M496 356 L496 478 C496 508 538 508 538 478 L538 458" fill="none" stroke="#8f97a2" stroke-width="12" stroke-linecap="round"/>
+  <path d="M496 356 L496 478 C496 508 538 508 538 478 L538 458" fill="none" stroke="#d9dde3" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="538" cy="452" r="12" fill="url(#gSteel)" stroke="#00000022" stroke-width="1.5"/>
+  <!-- carafe -->
+  <rect x="498" y="508" width="94" height="112" rx="18" fill="url(#gBottle)" stroke="#8d98a5" stroke-width="1.8"/>
+  <rect x="512" y="522" width="18" height="80" rx="9" fill="#ffffff" opacity=".55"/>
+  <rect x="520" y="492" width="50" height="18" rx="6" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+  <!-- drip tray -->
+  <rect x="472" y="620" width="146" height="18" rx="8" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+  <!-- side cartridge -->
+  <rect x="744" y="336" width="74" height="204" rx="26" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.6"/>
+  <rect x="758" y="356" width="46" height="120" rx="16" fill="url(#gGlass)" stroke="#9aa7b4" stroke-width="1.5"/>
+  <rect x="762" y="486" width="38" height="30" rx="8" fill="#c5cad2"/>
+  <rect x="402" y="610" width="62" height="10" rx="4" fill="#8f96a0"/>
+  <rect x="652" y="610" width="62" height="10" rx="4" fill="#8f96a0"/>
+
+</svg>

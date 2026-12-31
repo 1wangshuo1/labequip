@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900" role="img">
+  
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3f4f6"/><stop offset="1" stop-color="#e7e8eb"/>
+    </linearGradient>
+    <linearGradient id="gFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fdfdfe"/><stop offset=".55" stop-color="#f0f1f4"/><stop offset="1" stop-color="#dfe2e7"/>
+    </linearGradient>
+    <linearGradient id="gFront2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6f7f9"/><stop offset="1" stop-color="#d6dae0"/>
+    </linearGradient>
+    <linearGradient id="gTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9ebef"/>
+    </linearGradient>
+    <linearGradient id="gSide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9ced6"/><stop offset="1" stop-color="#aeb4be"/>
+    </linearGradient>
+    <linearGradient id="gDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d3f45"/><stop offset="1" stop-color="#1b1c1f"/>
+    </linearGradient>
+    <linearGradient id="gGlass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#edf3f8" stop-opacity=".92"/><stop offset="1" stop-color="#c6d4e0" stop-opacity=".72"/>
+    </linearGradient>
+    <linearGradient id="gSteel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e8eaee"/><stop offset=".5" stop-color="#cfd3da"/><stop offset="1" stop-color="#e2e5e9"/>
+    </linearGradient>
+    <linearGradient id="gBottle" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/><stop offset="1" stop-color="#cfd9e3" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="gShelf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dce1"/><stop offset="1" stop-color="#c4c8d0"/>
+    </linearGradient>
+    <radialGradient id="shadow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#1d1d1f" stop-opacity=".28"/><stop offset=".6" stop-color="#1d1d1f" stop-opacity=".12"/><stop offset="1" stop-color="#1d1d1f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="floor" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <ellipse cx="600" cy="130" rx="640" ry="220" fill="url(#floor)"/>
+  <ellipse cx="600" cy="782" rx="360" ry="46" fill="url(#shadow)"/>
+  
+  <!-- stand -->
+  <rect x="388" y="248" width="424" height="24" rx="12" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+  <rect x="576" y="248" width="48" height="330" rx="16" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.5"/>
+  <rect x="352" y="656" width="496" height="54" rx="22" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
+  <rect x="352" y="696" width="496" height="18" rx="9" fill="url(#gMetal)" opacity=".8"/>
+  <!-- pipettes -->
+  
+    <g>
+      <!-- plunger -->
+      <rect x="456" y="134" width="28" height="22" rx="7" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="462" y="156" width="16" height="34" rx="6" fill="#d7dbe1" stroke="#00000022" stroke-width="1.5"/>
+      <!-- body -->
+      <path d="M450 190 C442 196 440 212 440 228 L440 348 C440 368 452 378 466 378 L474 378 C488 378 500 368 500 348 L500 228 C500 212 498 196 490 190 Z" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
+      <rect x="448" y="276" width="44" height="46" rx="8" fill="#eef0f3" stroke="#00000012" stroke-width="1.5"/>
+      <rect x="458" y="290" width="24" height="8" rx="3" fill="#1e2024"/>
+      <rect x="460" y="302" width="20" height="4" rx="2" fill="#0066cc" opacity=".7"/>
+      <!-- shaft -->
+      <rect x="460" y="378" width="30" height="122" rx="8" fill="#c9ced6" stroke="#00000022" stroke-width="1.4"/>
+      <rect x="466" y="378" width="8" height="110" rx="4" fill="#ffffff" opacity=".5"/>
+      <!-- tip cone -->
+      <path d="M460 500 L490 500 L480 536 L470 536 Z" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="470" y="536" width="10" height="22" rx="4" fill="#e7ebf0" stroke="#aab3be" stroke-width="1.3"/>
+    </g>
+    <g>
+      <!-- plunger -->
+      <rect x="558" y="106" width="28" height="22" rx="7" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="564" y="128" width="16" height="34" rx="6" fill="#d7dbe1" stroke="#00000022" stroke-width="1.5"/>
+      <!-- body -->
+      <path d="M552 162 C544 168 542 184 542 200 L542 320 C542 340 554 350 568 350 L576 350 C590 350 602 340 602 320 L602 200 C602 184 600 168 592 162 Z" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
+      <rect x="550" y="248" width="44" height="46" rx="8" fill="#eef0f3" stroke="#00000012" stroke-width="1.5"/>
+      <rect x="560" y="262" width="24" height="8" rx="3" fill="#1e2024"/>
+      <rect x="562" y="274" width="20" height="4" rx="2" fill="#0066cc" opacity=".7"/>
+      <!-- shaft -->
+      <rect x="562" y="350" width="30" height="150" rx="8" fill="#b9bec7" stroke="#00000022" stroke-width="1.4"/>
+      <rect x="568" y="350" width="8" height="138" rx="4" fill="#ffffff" opacity=".5"/>
+      <!-- tip cone -->
+      <path d="M562 500 L592 500 L582 536 L572 536 Z" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="572" y="536" width="10" height="22" rx="4" fill="#e7ebf0" stroke="#aab3be" stroke-width="1.3"/>
+    </g>
+    <g>
+      <!-- plunger -->
+      <rect x="714" y="156" width="28" height="22" rx="7" fill="url(#gMetal)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="720" y="178" width="16" height="34" rx="6" fill="#d7dbe1" stroke="#00000022" stroke-width="1.5"/>
+      <!-- body -->
+      <path d="M708 212 C700 218 698 234 698 250 L698 370 C698 390 710 400 724 400 L732 400 C746 400 758 390 758 370 L758 250 C758 234 756 218 748 212 Z" fill="url(#gFront)" stroke="#00000022" stroke-width="1.6"/>
+      <rect x="706" y="298" width="44" height="46" rx="8" fill="#eef0f3" stroke="#00000012" stroke-width="1.5"/>
+      <rect x="716" y="312" width="24" height="8" rx="3" fill="#1e2024"/>
+      <rect x="718" y="324" width="20" height="4" rx="2" fill="#0066cc" opacity=".7"/>
+      <!-- shaft -->
+      <rect x="718" y="400" width="30" height="100" rx="8" fill="#c1c6ce" stroke="#00000022" stroke-width="1.4"/>
+      <rect x="724" y="400" width="8" height="88" rx="4" fill="#ffffff" opacity=".5"/>
+      <!-- tip cone -->
+      <path d="M718 500 L748 500 L738 536 L728 536 Z" fill="url(#gFront2)" stroke="#00000022" stroke-width="1.5"/>
+      <rect x="728" y="536" width="10" height="22" rx="4" fill="#e7ebf0" stroke="#aab3be" stroke-width="1.3"/>
+    </g>
+
+</svg>

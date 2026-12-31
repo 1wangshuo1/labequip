@@ -1123,25 +1123,28 @@
           <aside class="booking-panel" aria-labelledby="panelTitle">
             <div class="booking-panel-head">
               <h2 id="panelTitle">预约借用</h2>
-              ${equipStatusHTML(st.key, true)}
+              <span class="asset-plate">${esc(eq.id)}</span>
             </div>
-            <div class="panel-form">
-              <div class="field">
-                <label class="field-label" for="panelStartDate">取用日期</label>
+            <div class="booking-range">
+              <div class="range-row">
+                <label class="range-label" for="panelStartDate">取用时间</label>
                 <div class="datetime-row">
                   <input class="input" type="date" id="panelStartDate" name="startDate" min="${def.minDate}" max="${def.maxDate}" value="${esc(def.startDate)}"${disabledAttr}>
                   <select class="select" id="panelStartTime" name="startTime" aria-label="取用时间"${disabledAttr}>${timeOptionsHTML(def.startTime)}</select>
                 </div>
               </div>
-              <div class="field">
-                <label class="field-label" for="panelEndDate">归还日期</label>
+              <div class="range-row">
+                <label class="range-label" for="panelEndDate">归还时间</label>
                 <div class="datetime-row">
                   <input class="input" type="date" id="panelEndDate" name="endDate" min="${def.minDate}" max="${def.maxDate}" value="${esc(def.endDate)}"${disabledAttr}>
                   <select class="select" id="panelEndTime" name="endTime" aria-label="归还时间"${disabledAttr}>${timeOptionsHTML(def.endTime)}</select>
                 </div>
               </div>
+            </div>
+            <div class="panel-form">
               <p class="slot-line ${isMaint ? 'error' : initialSlot.ok ? 'ok' : 'error'}" id="panelSlotLine" role="status" aria-live="polite">${icon(isMaint || !initialSlot.ok ? 'alert' : 'checkCircle', 15)}<span>${esc(initialSlot.message)}</span></p>
               <button type="button" class="btn btn-primary btn-block panel-submit" id="panelBookBtn"${isMaint || !initialSlot.ok ? ' disabled' : ''}>预约借用</button>
+              <p class="panel-note">提交后由管理员审核</p>
             </div>
           </aside>
 

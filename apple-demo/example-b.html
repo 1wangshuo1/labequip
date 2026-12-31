@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LabEquip · 示例 B · macOS 深色三栏工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230A84FF'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!--
+  示例 B · macOS 深色三栏工作台（侧栏 + 设备列表 + 检查器 Inspector）
+  参考 Skills：macos-design（深色独立调色、三栏/检查器布局、交通灯、玻璃材质仅用于侧栏/工具栏）
+              apple-design（dark tokens、对比度、内容层 solid）
+              apple-hig-macos（工具栏 + 侧栏 + 键盘可选）
+  交互：点击设备行切换右侧检查器；分段控件/搜索筛选列表；其余按钮为演示提示
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --win: #1f1f22;
+  --content: #1c1c1e;
+  --card: #2c2c2e;
+  --elevated: #3a3a3c;
+  --label: #F5F5F7;
+  --label-2: #A1A1A6;
+  --label-3: #6E6E73;
+  --sep: rgba(255, 255, 255, .10);
+  --sep-strong: rgba(255, 255, 255, .16);
+  --blue: #0A84FF;
+  --blue-fill: #0974DF;
+  --blue-text: #66B8FF;
+  --blue-tint: rgba(10, 132, 255, .22);
+  --green: #30D158;
+  --green-text: #5EE08A;
+  --green-tint: rgba(48, 209, 88, .16);
+  --orange: #FF9F0A;
+  --orange-text: #FFB340;
+  --orange-tint: rgba(255, 159, 10, .16);
+  --red: #FF453A;
+  --red-text: #FF8079;
+  --red-tint: rgba(255, 69, 58, .16);
+  --indigo: #5E5CE6;
+  --indigo-text: #A4A2FF;
+  --indigo-tint: rgba(94, 92, 230, .24);
+  --purple: #BF5AF2;
+  --purple-text: #DD9BFF;
+  --purple-tint: rgba(191, 90, 242, .18);
+  --teal: #64D2FF;
+  --teal-text: #8EE0FF;
+  --teal-tint: rgba(100, 210, 255, .15);
+  --shadow-win: 0 0 0 .5px rgba(255, 255, 255, .14), 0 18px 40px rgba(0, 0, 0, .55), 0 50px 100px rgba(0, 0, 0, .5);
+  --ease: cubic-bezier(.25, .1, .25, 1);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--label);
+  background:
+    radial-gradient(900px 620px at 18% 8%, #1E2638 0%, transparent 60%),
+    radial-gradient(900px 620px at 86% 92%, #28203A 0%, transparent 62%),
+    linear-gradient(135deg, #0D0F14 0%, #12141A 55%, #0E1015 100%);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input { font-family: inherit; font-size: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+svg { display: block; flex: none; }
+.num { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+/* ---------- 窗口 ---------- */
+.win {
+  width: min(1392px, calc(100vw - 48px));
+  height: min(900px, calc(100vh - 48px));
+  min-height: 720px;
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--win);
+  box-shadow: var(--shadow-win);
+}
+
+/* ---------- 标题栏 / 工具栏 ---------- */
+.titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  background: rgba(44, 44, 46, .72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid var(--sep-strong);
+  z-index: 5;
+}
+.lights { display: flex; align-items: center; gap: 8px; margin-right: 4px; flex: none; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .25); }
+.lights .red { background: #FF5F57; }
+.lights .yellow { background: #FEBC2E; }
+.lights .green { background: #28C840; }
+.tb-title { position: absolute; left: 50%; transform: translateX(-50%); font-size: 13px; font-weight: 600; color: var(--label); letter-spacing: -.005em; pointer-events: none; }
+.tb-group { display: flex; align-items: center; gap: 2px; }
+.tb-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.tb-icon { position: relative; width: 28px; height: 28px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--label-2); }
+.tb-icon svg { width: 17px; height: 17px; }
+.tb-icon:hover { background: rgba(255, 255, 255, .08); color: var(--label); }
+.tb-icon .dot { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 1.5px rgba(44, 44, 46, .95); }
+.search { position: relative; display: flex; align-items: center; }
+.search svg { position: absolute; left: 8px; width: 14px; height: 14px; color: var(--label-2); pointer-events: none; }
+.search input {
+  width: 220px; height: 28px; padding: 0 10px 0 28px; border-radius: 7px;
+  border: .5px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .07);
+  font-size: 12.5px; color: var(--label); outline: none;
+}
+.search input::placeholder { color: var(--label-2); }
+.search input:focus { background: rgba(255, 255, 255, .12); border-color: var(--blue); box-shadow: 0 0 0 3px rgba(10, 132, 255, .3); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: 7px; border: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: transform .1s ease, background .12s ease; }
+.btn svg { width: 14px; height: 14px; }
+.btn:active { transform: scale(.97); }
+.btn-primary { color: #fff; background: var(--blue-fill); box-shadow: 0 1px 1.5px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .2); }
+.btn-primary:hover { background: #0A84FF; }
+.btn-secondary { color: var(--label); background: rgba(255, 255, 255, .10); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .08); }
+.btn-secondary:hover { background: rgba(255, 255, 255, .16); }
+
+/* ---------- 三栏主体 ---------- */
+.win-body { display: grid; grid-template-columns: 220px minmax(0, 1fr) 336px; min-height: 0; }
+
+/* 侧栏（玻璃材质） */
+.side {
+  display: flex; flex-direction: column; min-height: 0;
+  background: rgba(36, 36, 40, .62);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-right: .5px solid var(--sep-strong);
+}
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; flex: none; }
+.app-ico { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: #fff; background: linear-gradient(180deg, #2F9BFF 0%, #0A6FE8 100%); box-shadow: 0 1px 2px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .3); flex: none; }
+.app-ico svg { width: 16px; height: 16px; }
+.side-brand b { display: block; font-size: 13.5px; font-weight: 600; }
+.side-brand span { display: block; font-size: 11px; color: var(--label-2); margin-top: 1px; }
+.side-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.side-label { padding: 14px 8px 5px; font-size: 11px; font-weight: 600; color: var(--label-2); letter-spacing: .02em; }
+.side-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--label); font-size: 13px; font-weight: 500; text-align: left; transition: background .12s ease; }
+.side-item svg { width: 16px; height: 16px; color: var(--label-2); }
+.side-item:hover { background: rgba(255, 255, 255, .06); }
+.side-item.active { background: rgba(10, 132, 255, .24); color: #fff; font-weight: 600; }
+.side-item.active svg { color: var(--blue-text); }
+.side-item .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-item .n { font-size: 11px; font-weight: 500; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.side-item .n.warn { color: var(--orange-text); font-weight: 600; }
+.side-bottom { flex: none; padding: 10px 14px 14px; border-top: .5px solid var(--sep); font-size: 11px; color: var(--label-2); line-height: 1.5; }
+.side-bottom .row { display: flex; gap: 6px; }
+.side-bottom svg { width: 13px; height: 13px; margin-top: 1px; color: var(--blue-text); }
+
+/* 中间：设备列表 */
+.list-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--content); }
+.pane-head { flex: none; padding: 16px 18px 10px; }
+.pane-title { display: flex; align-items: baseline; gap: 8px; }
+.pane-title h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.015em; }
+.pane-title span { font-size: 12px; color: var(--label-2); }
+.pane-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.segmented { display: inline-flex; padding: 2px; border-radius: 8px; background: rgba(118, 118, 128, .24); flex: none; }
+.segmented button { border: 0; height: 24px; padding: 0 10px; border-radius: 6px; background: transparent; color: var(--label); font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.segmented button .c { font-size: 10.5px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.segmented button.active { background: #636366; color: #fff; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.segmented button.active .c { color: rgba(255, 255, 255, .78); }
+.mini-search { position: relative; display: flex; align-items: center; }
+.mini-search svg { position: absolute; left: 8px; width: 13px; height: 13px; color: var(--label-2); pointer-events: none; }
+.mini-search input { width: 168px; height: 28px; padding: 0 10px 0 26px; border-radius: 7px; border: .5px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .06); color: var(--label); font-size: 12px; outline: none; }
+.mini-search input::placeholder { color: var(--label-2); }
+.mini-search input:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(10, 132, 255, .28); }
+
+.thead { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) 88px 132px 98px; gap: 10px; padding: 7px 18px; font-size: 11px; font-weight: 600; color: var(--label-2); border-top: .5px solid var(--sep); border-bottom: .5px solid var(--sep); background: rgba(255, 255, 255, .022); letter-spacing: .02em; }
+.tbody { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.devrow {
+  display: grid; grid-template-columns: minmax(0, 1fr) 88px 132px 98px; gap: 10px; align-items: center;
+  min-height: 56px; padding: 8px 18px; border-bottom: .5px solid var(--sep); cursor: pointer;
+  border-left: 2px solid transparent; transition: background .12s ease;
+}
+.devrow:hover { background: rgba(255, 255, 255, .04); }
+.devrow.selected { background: rgba(10, 132, 255, .20); border-left-color: var(--blue); }
+.dev-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dev-ico { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+.dev-ico svg { width: 16px; height: 16px; }
+.dev-main { min-width: 0; }
+.dev-main b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dev-main span { display: block; font-size: 11px; color: var(--label-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell-2 { font-size: 12px; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cat-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; justify-self: start; }
+.pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.pill.ok { background: var(--green-tint); color: var(--green-text); }
+.pill.info { background: var(--blue-tint); color: var(--blue-text); }
+.pill.warn { background: var(--orange-tint); color: var(--orange-text); }
+.pill.bad { background: var(--red-tint); color: var(--red-text); }
+.pill.off { background: rgba(142, 142, 147, .2); color: #C7C7CC; }
+.i-blue { background: var(--blue-tint); color: var(--blue-text); }
+.i-green { background: var(--green-tint); color: var(--green-text); }
+.i-orange { background: var(--orange-tint); color: var(--orange-text); }
+.i-indigo { background: var(--indigo-tint); color: var(--indigo-text); }
+.i-purple { background: var(--purple-tint); color: var(--purple-text); }
+.i-teal { background: var(--teal-tint); color: var(--teal-text); }
+.i-red { background: var(--red-tint); color: var(--red-text); }
+.list-foot { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 9px 18px; border-top: .5px solid var(--sep); font-size: 11.5px; color: var(--label-2); background: rgba(255, 255, 255, .02); }
+.list-foot .link { color: var(--blue-text); }
+.list-empty { padding: 40px 16px; text-align: center; color: var(--label-2); font-size: 13px; }
+
+/* 右侧检查器 */
+.inspector { min-width: 0; min-height: 0; overflow-y: auto; background: #242426; border-left: .5px solid var(--sep-strong); }
+.insp-head { padding: 18px 18px 14px; border-bottom: .5px solid var(--sep); }
+.insp-top { display: flex; align-items: flex-start; gap: 12px; }
+.insp-ico { width: 46px; height: 46px; border-radius: 11px; display: grid; place-items: center; flex: none; }
+.insp-ico svg { width: 23px; height: 23px; }
+.insp-title { min-width: 0; flex: 1; }
+.insp-title h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; }
+.insp-title p { margin: 3px 0 0; font-size: 11.5px; color: var(--label-2); }
+.insp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.insp-actions { display: flex; gap: 8px; margin-top: 14px; }
+.insp-actions .btn { height: 28px; }
+.insp-actions .btn-primary { flex: 1; }
+.insp-sec { padding: 14px 18px 14px; border-bottom: .5px solid var(--sep); }
+.insp-sec h3 { margin: 0 0 8px; font-size: 11px; font-weight: 600; color: var(--label-2); letter-spacing: .04em; }
+.kv { margin: 0; display: flex; flex-direction: column; }
+.kv-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 12.5px; }
+.kv-row dt { color: var(--label-2); flex: none; }
+.kv-row dd { margin: 0; color: var(--label); text-align: right; min-width: 0; word-break: break-word; }
+.note { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--label); }
+.state-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; background: rgba(255, 255, 255, .05); border: .5px solid var(--sep); }
+.state-card .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--indigo-tint); color: var(--indigo-text); font-size: 12px; font-weight: 700; flex: none; }
+.state-card .sc-main { flex: 1; min-width: 0; }
+.state-card b { display: block; font-size: 12.5px; font-weight: 600; }
+.state-card span { display: block; font-size: 11px; color: var(--label-2); margin-top: 1px; }
+.cal-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cal-line b { font-size: 13px; font-weight: 600; }
+.cal-sub { margin: 5px 0 0; font-size: 11.5px; color: var(--label-2); }
+
+/* Toast */
+.toast-root { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.toast {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 80vw;
+  padding: 8px 14px; border-radius: 999px; color: var(--label); font-size: 12.5px; font-weight: 500;
+  background: rgba(58, 58, 60, .82); border: .5px solid rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  opacity: 0; transform: translateY(6px) scale(.98); transition: opacity .2s ease, transform .2s ease;
+}
+.toast.show { opacity: 1; transform: none; }
+.toast .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); flex: none; }
+
+@media (max-width: 1120px) {
+  .win-body { grid-template-columns: 196px minmax(0, 1fr) 300px; }
+  .search input { width: 170px; }
+  .thead, .devrow { grid-template-columns: minmax(0, 1fr) 80px 92px; }
+  .thead span:nth-child(3), .devrow .cell-loc { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="win" role="application" aria-label="LabEquip 设备台账 · 深色三栏工作台">
+
+  <!-- 标题栏 / 工具栏 -->
+  <header class="titlebar">
+    <div class="lights" aria-hidden="true"><i class="red"></i><i class="yellow"></i><i class="green"></i></div>
+    <div class="tb-group">
+      <button type="button" class="tb-icon" data-demo="显示/隐藏边栏" aria-label="显示或隐藏边栏" title="显示/隐藏边栏"><span data-ico="sidebar" data-size="17"></span></button>
+      <button type="button" class="tb-icon" data-demo="返回" aria-label="返回" title="返回"><span data-ico="chevronLeft" data-size="17"></span></button>
+      <button type="button" class="tb-icon" data-demo="前进" aria-label="前进" title="前进"><span data-ico="chevronRight" data-size="17"></span></button>
+    </div>
+    <div class="tb-title">设备台账</div>
+    <div class="tb-right">
+      <label class="search">
+        <span data-ico="search" data-size="14"></span>
+        <input id="topSearch" type="search" placeholder="搜索设备、编号、负责人" aria-label="搜索设备" autocomplete="off">
+      </label>
+      <button type="button" class="tb-icon" data-demo="通知" aria-label="通知" title="通知"><span data-ico="bell" data-size="17"></span><i class="dot" aria-hidden="true"></i></button>
+      <button type="button" class="tb-icon" data-demo="分享" aria-label="分享" title="分享"><span data-ico="share" data-size="17"></span></button>
+      <button type="button" class="btn btn-primary" data-demo="新增设备"><span data-ico="plus" data-size="14"></span>新增设备</button>
+    </div>
+  </header>
+
+  <div class="win-body">
+    <!-- 侧栏 -->
+    <aside class="side" aria-label="侧边导航">
+      <div class="side-brand">
+        <span class="app-ico" aria-hidden="true"><span data-ico="flask" data-size="16"></span></span>
+        <div><b>LabEquip</b><span>实验室设备管理</span></div>
+      </div>
+      <nav class="side-nav" aria-label="主导航">
+        <div class="side-label">工作台</div>
+        <button type="button" class="side-item" data-nav="仪表盘"><span data-ico="dashboard" data-size="16"></span><span class="txt">仪表盘</span></button>
+        <button type="button" class="side-item active" data-nav="设备台账"><span data-ico="flask" data-size="16"></span><span class="txt">设备台账</span><span class="n">17</span></button>
+        <button type="button" class="side-item" data-nav="借还记录"><span data-ico="borrow" data-size="16"></span><span class="txt">借还记录</span><span class="n warn">3</span></button>
+        <button type="button" class="side-item" data-nav="维护保养"><span data-ico="wrench" data-size="16"></span><span class="txt">维护保养</span><span class="n">1</span></button>
+        <div class="side-label">智能筛选</div>
+        <button type="button" class="side-item" data-nav="空闲可用"><span data-ico="checkCircle" data-size="16"></span><span class="txt">空闲可用</span><span class="n">12</span></button>
+        <button type="button" class="side-item" data-nav="借出中"><span data-ico="clock" data-size="16"></span><span class="txt">借出中</span><span class="n">3</span></button>
+        <button type="button" class="side-item" data-nav="校准提醒"><span data-ico="alert" data-size="16"></span><span class="txt">校准提醒</span><span class="n warn">4</span></button>
+      </nav>
+      <div class="side-bottom">
+        <div class="row"><span data-ico="shield" data-size="13"></span><span>数据仅保存在本机浏览器中，不会上传到网络。</span></div>
+      </div>
+    </aside>
+
+    <!-- 中间列表 -->
+    <section class="list-pane" aria-label="设备列表">
+      <div class="pane-head">
+        <div class="pane-title"><h1>设备台账</h1><span>共 17 台设备</span></div>
+        <div class="pane-tools">
+          <div class="segmented" id="seg" role="tablist" aria-label="按状态筛选设备">
+            <button type="button" class="active" data-filter="all" role="tab" aria-selected="true">全部 <span class="c">17</span></button>
+            <button type="button" data-filter="available" role="tab" aria-selected="false">空闲 <span class="c">12</span></button>
+            <button type="button" data-filter="borrowed" role="tab" aria-selected="false">借出 <span class="c">3</span></button>
+            <button type="button" data-filter="maintenance" role="tab" aria-selected="false">维修 <span class="c">1</span></button>
+          </div>
+          <label class="mini-search">
+            <span data-ico="search" data-size="13"></span>
+            <input id="listSearch" type="search" placeholder="筛选列表" aria-label="筛选设备列表" autocomplete="off">
+          </label>
+        </div>
+      </div>
+      <div class="thead" aria-hidden="true"><span>设备</span><span>分类</span><span>存放位置</span><span>状态</span></div>
+      <ul class="tbody" id="tbody" role="listbox" aria-label="设备"></ul>
+      <div class="list-foot"><span id="listFoot">共 17 台 · 当前示例展示 8 条 · 点击行查看右侧详情</span><button type="button" class="link" data-demo="查看全部设备" style="border:0;background:none;padding:0;font-size:11.5px;font-weight:600;">查看全部</button></div>
+    </section>
+
+    <!-- 右侧检查器 -->
+    <aside class="inspector" id="inspector" aria-label="设备详情检查器"></aside>
+  </div>
+</div>
+
+<div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  const ICONS = {
+    dashboard: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+    flask: '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+    borrow: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    sidebar: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>',
+    share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/>',
+    checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    scale: '<path d="M12 3v18"/><path d="M5 7h14"/><path d="m5 7-3 7a4 4 0 0 0 6 0z"/><path d="m19 7-3 7a4 4 0 0 0 6 0z"/><path d="M8 21h8"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+    edit: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
+    more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
+  };
+  function icon(name, size = 16) {
+    const p = ICONS[name];
+    if (!p) return '';
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  }
+  document.querySelectorAll('[data-ico]').forEach((el) => { el.innerHTML = icon(el.dataset.ico, Number(el.dataset.size) || 16); });
+
+  /* ---------------- 数据（演示） ---------------- */
+  const DEVICES = [
+    { id: 'SB-1001', name: '高效液相色谱仪', model: 'Agilent 1260 Infinity II', category: '分析仪器', catColor: '#64D2FF', location: 'A栋 302 分析室', owner: '张明远', status: 'available', statusText: '空闲可用', statusCls: 'ok',
+      serial: 'DE-AG12-88421', purchase: '2022-03-15', price: '¥428,000', calDue: '2027-01-11', calText: '12 天后到期', calCls: 'warn', tone: 'i-blue', icon: 'flask', note: '用于药物含量与有关物质分析，需定期更换泵头密封圈。', extra: { title: '当前占用', text: '', empty: '设备当前未被借用，可登记借用。' } },
+    { id: 'SB-1002', name: '气相色谱-质谱联用仪', model: 'Shimadzu GCMS-QP2020 NX', category: '分析仪器', catColor: '#64D2FF', location: 'A栋 302 分析室', owner: '张明远', status: 'borrowed', statusText: '借出中', statusCls: 'info',
+      serial: 'JP-2280-1077', purchase: '2021-09-08', price: '¥586,000', calDue: '2027-03-15', calText: '正常', calCls: 'ok', tone: 'i-blue', icon: 'flask', note: '用于挥发性有机物定性定量分析，需使用高纯氦气。',
+      extra: { title: '当前借用', who: '李思雨', dept: '化学化工学院', text: '借出中 · 应还 2027-01-02', cls: 'info' } },
+    { id: 'SB-1003', name: '电子分析天平', model: 'METTLER TOLEDO ME204', category: '计量器具', catColor: '#FF9F0A', location: 'B栋 210 计量室', owner: '周静', status: 'available', statusText: '空闲可用', statusCls: 'ok',
+      serial: 'CH-MT20-4410', purchase: '2023-05-22', price: '¥28,600', calDue: '2027-01-24', calText: '25 天后到期', calCls: 'warn', tone: 'i-orange', icon: 'scale', note: '精度 0.1 mg，称量前需预热 30 分钟。', extra: { title: '当前占用', text: '', empty: '设备当前未被借用，可登记借用。' } },
+    { id: 'SB-1005', name: '台式高速冷冻离心机', model: 'Eppendorf 5424 R', category: '通用设备', catColor: '#30D158', location: 'A栋 105 样本处理室', owner: '王雪', status: 'maintenance', statusText: '维修保养', statusCls: 'warn',
+      serial: 'DE-EP54-88213', purchase: '2021-06-18', price: '¥63,800', calDue: '2027-02-08', calText: '正常', calCls: 'ok', tone: 'i-teal', icon: 'box', note: '最高转速 21,130 rpm，需配套转子使用。',
+      extra: { title: '维护工单', who: '王', dept: '王建国 · 维修 MT-2001', text: '进行中 · 自 2026-12-28 · 驱动轴承待更换', cls: 'warn' } },
+    { id: 'SB-1007', name: '生物安全柜', model: 'Thermo 1300 Series A2', category: '安全防护', catColor: '#BF5AF2', location: 'A栋 105 样本处理室', owner: '王雪', status: 'available', statusText: '空闲可用', statusCls: 'ok',
+      serial: 'US-TH13-20784', purchase: '2020-12-10', price: '¥82,000', calDue: '2026-12-26', calText: '已逾期 4 天', calCls: 'bad', tone: 'i-purple', icon: 'shield', note: 'II 级 A2 型，年度校准已到期，请尽快安排。', extra: { title: '当前占用', text: '', empty: '设备当前未被借用，但校准已逾期，建议暂缓借用。' } },
+    { id: 'SB-1009', name: '倒置荧光显微镜', model: 'Olympus IX73', category: '分析仪器', catColor: '#64D2FF', location: 'A栋 108 细胞培养室', owner: '刘洋', status: 'borrowed', statusText: '借出中', statusCls: 'info',
+      serial: 'JP-IX73-11028', purchase: '2021-04-26', price: '¥218,000', calDue: '2027-04-19', calText: '正常', calCls: 'ok', tone: 'i-blue', icon: 'flask', note: '配 DP80 相机与 U-RFL-T 荧光光源。',
+      extra: { title: '当前借用', who: '赵', dept: '赵一鸣 · 生命科学学院', text: '逾期 2 天 · 应还 2026-12-28', cls: 'bad' } },
+    { id: 'SB-1012', name: '移液器套装', model: 'Eppendorf Research plus', category: '计量器具', catColor: '#FF9F0A', location: 'B栋 210 计量室', owner: '周静', status: 'available', statusText: '空闲可用', statusCls: 'ok',
+      serial: 'DE-EPRP-77310', purchase: '2024-01-12', price: '¥15,600', calDue: '2027-01-05', calText: '6 天后到期', calCls: 'warn', tone: 'i-orange', icon: 'scale', note: '含 0.5–10 μL、10–100 μL、100–1000 μL 三支。', extra: { title: '当前占用', text: '', empty: '设备当前未被借用，可登记借用。' } },
+    { id: 'SB-1015', name: '图形工作站', model: 'Dell Precision 7960', category: '计算机类', catColor: '#5E5CE6', location: 'C栋 401 机房', owner: '林可', status: 'borrowed', statusText: '借出中', statusCls: 'info',
+      serial: 'CN-PR79-20817', purchase: '2024-04-02', price: '¥39,800', calDue: '', calText: '无需校准', calCls: 'off', tone: 'i-indigo', icon: 'grid', note: '用于显微图像三维重建与数据分析。',
+      extra: { title: '当前借用', who: '吴', dept: '吴桐 · 信息中心', text: '借出中 · 应还 2027-01-05', cls: 'info' } }
+  ];
+  let selectedId = 'SB-1001';
+  let currentFilter = 'all';
+  let keyword = '';
+
+  /* ---------------- Toast ---------------- */
+  const toastRoot = document.getElementById('toastRoot');
+  function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = `<i class="dot" aria-hidden="true"></i><span></span>`;
+    el.querySelector('span').textContent = msg;
+    toastRoot.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2200);
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-demo]');
+    if (t) toast(`演示页面：${t.dataset.demo} 未接入`);
+  });
+  document.querySelectorAll('.side-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!btn.classList.contains('active')) toast(`演示页面：当前仅展示设备台账，「${btn.dataset.nav}」未接入`);
+    });
+  });
+
+  /* ---------------- 列表 ---------------- */
+  const tbody = document.getElementById('tbody');
+  const foot = document.getElementById('listFoot');
+
+  function match(d) {
+    if (currentFilter !== 'all' && d.status !== currentFilter) return false;
+    if (keyword) {
+      const hay = [d.name, d.id, d.model, d.category, d.location, d.owner].join(' ').toLowerCase();
+      if (!hay.includes(keyword)) return false;
+    }
+    return true;
+  }
+
+  function renderList() {
+    const list = DEVICES.filter(match);
+    if (!list.length) {
+      tbody.innerHTML = `<li class="list-empty">没有符合条件的设备<br>尝试更换关键词或筛选条件</li>`;
+    } else {
+      tbody.innerHTML = list.map((d) => `
+        <li class="devrow${d.id === selectedId ? ' selected' : ''}" role="option" aria-selected="${d.id === selectedId}" tabindex="0" data-id="${d.id}">
+          <div class="dev-cell">
+            <span class="dev-ico ${d.tone}" aria-hidden="true">${icon(d.icon, 16)}</span>
+            <div class="dev-main"><b>${d.name}</b><span>${d.id} · ${d.model}</span></div>
+          </div>
+          <span class="cell-2"><i class="cat-dot" style="background:${d.catColor}"></i>${d.category}</span>
+          <span class="cell-2 cell-loc">${d.location}</span>
+          <span class="pill ${d.statusCls}">${d.statusText}</span>
+        </li>`).join('');
+    }
+    foot.textContent = (currentFilter === 'all' && !keyword)
+      ? '共 17 台 · 当前示例展示 8 条 · 点击行查看右侧详情'
+      : `筛选结果：${list.length} 条示例 · 共 17 台`;
+  }
+
+  /* ---------------- 检查器 ---------------- */
+  const inspector = document.getElementById('inspector');
+  function renderInspector() {
+    const d = DEVICES.find((x) => x.id === selectedId) || DEVICES[0];
+    const extra = d.extra;
+    let extraHTML;
+    if (extra.empty) {
+      extraHTML = `<p class="note" style="color:var(--label-2);">${extra.empty}</p>`;
+    } else {
+      extraHTML = `<div class="state-card">
+        <span class="avatar" aria-hidden="true">${extra.who}</span>
+        <div class="sc-main"><b>${extra.dept}</b><span>${extra.text}</span></div>
+        <span class="pill ${extra.cls}">${d.statusText}</span>
+      </div>`;
+    }
+    inspector.innerHTML = `
+      <div class="insp-head">
+        <div class="insp-top">
+          <span class="insp-ico ${d.tone}" aria-hidden="true">${icon(d.icon, 23)}</span>
+          <div class="insp-title"><h2>${d.name}</h2><p>${d.id} · ${d.category}</p></div>
+        </div>
+        <div class="insp-badges"><span class="pill ${d.statusCls}">${d.statusText}</span>${d.calCls !== 'ok' && d.calCls !== 'off' ? `<span class="pill ${d.calCls}">校准：${d.calText}</span>` : ''}</div>
+        <div class="insp-actions">
+          <button type="button" class="btn btn-primary" data-demo="登记借用">${icon('borrow', 14)}登记借用</button>
+          <button type="button" class="btn btn-secondary" data-demo="编辑档案">${icon('edit', 14)}编辑</button>
+          <button type="button" class="btn btn-secondary" data-demo="更多操作" aria-label="更多操作" style="padding:0 8px;">${icon('more', 14)}</button>
+        </div>
+      </div>
+      <section class="insp-sec">
+        <h3>基本信息</h3>
+        <dl class="kv">
+          <div class="kv-row"><dt>规格型号</dt><dd>${d.model}</dd></div>
+          <div class="kv-row"><dt>出厂编号</dt><dd class="num">${d.serial}</dd></div>
+          <div class="kv-row"><dt>存放位置</dt><dd>${d.location}</dd></div>
+          <div class="kv-row"><dt>负责人</dt><dd>${d.owner}</dd></div>
+          <div class="kv-row"><dt>购置日期</dt><dd class="num">${d.purchase}</dd></div>
+          <div class="kv-row"><dt>购置金额</dt><dd class="num">${d.price}</dd></div>
+        </dl>
+      </section>
+      <section class="insp-sec">
+        <h3>校准</h3>
+        <div class="cal-line"><b class="num">${d.calDue || '无需校准'}</b><span class="pill ${d.calCls}">${d.calText}</span></div>
+        <p class="cal-sub">${d.calCls === 'ok' ? '校准状态正常，无需处理。' : d.calCls === 'off' ? '该设备无需定期校准。' : '到期前 30 天进入校准提醒。'}</p>
+      </section>
+      <section class="insp-sec">
+        <h3>${extra.title}</h3>
+        ${extraHTML}
+      </section>
+      <section class="insp-sec" style="border-bottom:0;">
+        <h3>备注</h3>
+        <p class="note">${d.note}</p>
+      </section>`;
+  }
+
+  function selectDevice(id) {
+    if (!DEVICES.some((d) => d.id === id)) return;
+    selectedId = id;
+    renderList();
+    renderInspector();
+  }
+
+  tbody.addEventListener('click', (e) => {
+    const row = e.target.closest('.devrow');
+    if (row) selectDevice(row.dataset.id);
+  });
+  tbody.addEventListener('keydown', (e) => {
+    const row = e.target.closest('.devrow');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); selectDevice(row.dataset.id); }
+  });
+
+  /* ---------------- 筛选 / 搜索 ---------------- */
+  const seg = document.getElementById('seg');
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn || btn.dataset.filter === currentFilter) return;
+    currentFilter = btn.dataset.filter;
+    seg.querySelectorAll('[data-filter]').forEach((b) => {
+      const on = b.dataset.filter === currentFilter;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    renderList();
+  });
+  function onSearch(val) {
+    keyword = val.trim().toLowerCase();
+    renderList();
+  }
+  document.getElementById('topSearch').addEventListener('input', (e) => { document.getElementById('listSearch').value = e.target.value; onSearch(e.target.value); });
+  document.getElementById('listSearch').addEventListener('input', (e) => { document.getElementById('topSearch').value = e.target.value; onSearch(e.target.value); });
+
+  renderList();
+  renderInspector();
+})();
+</script>
+</body>
+</html>

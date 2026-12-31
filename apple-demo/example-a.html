@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LabEquip · 示例 A · macOS 浅色原生风</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230071EC'/%3E%3Cpath d='M26 12h12M27 12v14L15 47a5 5 0 0 0 4.3 7.5h25.4A5 5 0 0 0 49 47L37 26V12' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!--
+  示例 A · macOS 浅色原生风（Apple HIG · macOS）
+  参考 Skills：macos-design（布局/交通灯/半透明侧栏/8pt 间距/系统字体栈）
+              apple-hig-designer（SF 字体栈、系统色、控件圆角）
+              apple-design（Web tokens、对比度、内容层不用玻璃）
+  内容：LabEquip 实验室设备管理平台 · 仪表盘（纯前端静态演示，数据为演示数据）
+-->
+<style>
+:root {
+  color-scheme: light;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --label: #1D1D1F;
+  --label-2: #6E6E73;
+  --label-3: #86868B;
+  --separator: rgba(60, 60, 67, .14);
+  --bg-window: #F5F5F7;
+  --bg-cell: #FFFFFF;
+  --fill-1: rgba(120, 120, 128, .12);
+  --fill-2: rgba(120, 120, 128, .08);
+
+  --blue: #007AFF;
+  --blue-fill: #0071EC;
+  --blue-text: #0062CE;
+  --green: #34C759;
+  --green-text: #1B7F3B;
+  --orange: #FF9500;
+  --orange-text: #9A5B00;
+  --red: #FF3B30;
+  --red-text: #C62820;
+  --indigo: #5856D6;
+  --indigo-text: #4543B8;
+  --purple: #AF52DE;
+  --purple-text: #8231AE;
+  --teal: #30B0C7;
+  --teal-text: #147D90;
+  --teal-bg: rgba(48, 176, 199, .14);
+
+  --radius-window: 12px;
+  --radius-card: 12px;
+  --radius-ctrl: 7px;
+  --shadow-card: 0 0 0 .5px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .05);
+  --shadow-window: 0 0 0 .5px rgba(0, 0, 0, .14), 0 12px 28px rgba(0, 0, 0, .12), 0 40px 80px rgba(0, 0, 0, .16);
+  --shadow-ctrl: 0 1px 2px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .06);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--label);
+  background:
+    radial-gradient(900px 600px at 18% 12%, #E4ECF8 0%, transparent 60%),
+    radial-gradient(900px 600px at 86% 88%, #EBE7F4 0%, transparent 62%),
+    linear-gradient(135deg, #DDE4EF 0%, #E9EDF4 55%, #E4E7EF 100%);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button, input { font-family: inherit; font-size: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+svg { display: block; flex: none; }
+.num { font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+/* ---------- 桌面窗口 ---------- */
+.mac-window {
+  width: min(1392px, calc(100vw - 48px));
+  height: min(900px, calc(100vh - 48px));
+  min-height: 720px;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  border-radius: var(--radius-window);
+  overflow: hidden;
+  background: var(--bg-window);
+  box-shadow: var(--shadow-window);
+}
+
+/* ---------- 侧边栏（半透明毛玻璃材质 · 仅用于侧栏/工具栏） ---------- */
+.side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(242, 242, 247, .74);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-right: .5px solid rgba(0, 0, 0, .12);
+}
+.lights { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 16px; flex: none; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .14); }
+.lights .red { background: #FF5F57; }
+.lights .yellow { background: #FEBC2E; }
+.lights .green { background: #28C840; }
+
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 16px 14px; flex: none; }
+.app-ico {
+  width: 34px; height: 34px; border-radius: 8px; flex: none;
+  display: grid; place-items: center; color: #fff;
+  background: linear-gradient(180deg, #4DA3FF 0%, #0B72F0 100%);
+  box-shadow: 0 1px 2px rgba(0, 60, 140, .3), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.app-ico svg { width: 18px; height: 18px; }
+.side-brand b { display: block; font-size: 14px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.side-brand span { display: block; font-size: 11px; color: var(--label-2); margin-top: 1px; }
+
+.side-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+.side-label { padding: 14px 8px 5px; font-size: 11px; font-weight: 600; color: var(--label-2); letter-spacing: .02em; }
+.side-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px;
+  border: 0; border-radius: 7px; background: transparent; color: var(--label);
+  font-size: 13px; font-weight: 500; text-align: left;
+  transition: background .12s ease;
+}
+.side-item svg { width: 16px; height: 16px; color: var(--label-2); }
+.side-item:hover { background: rgba(0, 0, 0, .05); }
+.side-item.active { background: rgba(0, 108, 230, .12); color: var(--blue-text); font-weight: 600; }
+.side-item.active svg { color: var(--blue); }
+.side-item .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-item .n { font-size: 11px; font-weight: 500; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.side-item .n.warn { color: var(--orange-text); font-weight: 600; }
+
+.side-bottom { flex: none; padding: 8px 12px 12px; border-top: .5px solid var(--separator); display: flex; flex-direction: column; gap: 8px; }
+.note { display: flex; gap: 7px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .55); border: .5px solid rgba(0, 0, 0, .07); font-size: 11px; color: var(--label-2); line-height: 1.5; }
+.note svg { width: 14px; height: 14px; margin-top: 1px; color: var(--blue); }
+.note p { margin: 0; }
+.side-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.btn-side { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; border-radius: 6px; border: .5px solid rgba(0, 0, 0, .12); background: rgba(255, 255, 255, .7); color: var(--label); font-size: 11.5px; font-weight: 500; }
+.btn-side svg { width: 13px; height: 13px; color: var(--label-2); }
+.btn-side:hover { background: #fff; }
+
+/* ---------- 主区域 ---------- */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-window); }
+.toolbar {
+  flex: none; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: rgba(248, 248, 250, .72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: .5px solid rgba(0, 0, 0, .10);
+}
+.tb-left { display: flex; align-items: center; gap: 2px; }
+.tb-icon { width: 28px; height: 28px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--label-2); position: relative; }
+.tb-icon svg { width: 17px; height: 17px; }
+.tb-icon:hover { background: rgba(0, 0, 0, .06); color: var(--label); }
+.tb-icon .dot { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 1.5px rgba(248, 248, 250, .95); }
+.search { position: relative; display: flex; align-items: center; margin-left: 8px; }
+.search svg { position: absolute; left: 8px; width: 14px; height: 14px; color: var(--label-2); pointer-events: none; }
+.search input {
+  width: 230px; height: 28px; padding: 0 10px 0 28px; border-radius: 7px;
+  border: .5px solid rgba(0, 0, 0, .10); background: rgba(0, 0, 0, .045);
+  font-size: 12.5px; color: var(--label); outline: none;
+}
+.search input::placeholder { color: var(--label-2); }
+.search input:focus { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(0, 122, 255, .22); }
+.tb-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: 7px; border: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; transition: transform .1s ease, background .12s ease; }
+.btn svg { width: 14px; height: 14px; }
+.btn:active { transform: scale(.97); }
+.btn-primary { color: #fff; background: var(--blue-fill); box-shadow: 0 1px 1.5px rgba(0, 60, 140, .3), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.btn-primary:hover { background: #0066D6; }
+
+.content { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px 26px; }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.page-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
+.page-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--label-2); }
+.chip-soft { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(0, 0, 0, .045); font-size: 11.5px; color: var(--label-2); white-space: nowrap; }
+.chip-soft svg { width: 13px; height: 13px; }
+
+/* 统计卡（5 列） */
+.stat-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat {
+  background: var(--bg-cell); border-radius: var(--radius-card); box-shadow: var(--shadow-card);
+  padding: 13px 14px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.stat-top { display: flex; align-items: center; justify-content: space-between; }
+.stat-ico { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+.stat-ico svg { width: 15px; height: 15px; }
+.i-blue { background: rgba(0, 122, 255, .13); color: var(--blue-text); }
+.i-green { background: rgba(52, 199, 89, .16); color: var(--green-text); }
+.i-indigo { background: rgba(88, 86, 214, .13); color: var(--indigo-text); }
+.i-orange { background: rgba(255, 149, 0, .15); color: var(--orange-text); }
+.i-red { background: rgba(255, 59, 48, .11); color: var(--red-text); }
+.i-purple { background: rgba(175, 82, 222, .12); color: var(--purple-text); }
+.i-teal { background: var(--teal-bg); color: var(--teal-text); }
+.stat-label { font-size: 12px; color: var(--label-2); font-weight: 500; }
+.stat-val { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--label); }
+.stat-val small { font-size: 12px; font-weight: 500; color: var(--label-2); letter-spacing: 0; margin-left: 2px; }
+.stat-foot { font-size: 11px; color: var(--label-2); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-foot b { color: var(--label); font-weight: 600; }
+.stat-foot .danger { color: var(--red-text); font-weight: 600; }
+
+/* 主栅格 */
+.grid-main { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.card { background: var(--bg-cell); border-radius: var(--radius-card); box-shadow: var(--shadow-card); min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; }
+.card-head h2 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+.card-head p { margin: 2px 0 0; font-size: 11.5px; color: var(--label-2); }
+.card-head .cnt { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: rgba(255, 149, 0, .16); color: var(--orange-text); font-size: 11px; font-weight: 600; margin-left: 5px; vertical-align: 1px; }
+
+/* 分段控件 */
+.segmented { display: inline-flex; padding: 2px; border-radius: 8px; background: rgba(118, 118, 128, .12); flex: none; }
+.segmented button { border: 0; height: 24px; padding: 0 10px; border-radius: 6px; background: transparent; color: var(--label); font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.segmented button .c { font-size: 10.5px; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.segmented button.active { background: #fff; font-weight: 600; box-shadow: var(--shadow-ctrl); }
+.segmented button.active .c { color: var(--label-2); }
+
+/* 设备列表 */
+.dlist { margin: 0; padding: 0; list-style: none; border-top: .5px solid rgba(60, 60, 67, .12); }
+.drow { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 14px; align-items: center; gap: 10px; min-height: 52px; padding: 8px 16px; border-bottom: .5px solid rgba(60, 60, 67, .12); transition: background .12s ease; }
+.drow:hover { background: rgba(0, 0, 0, .022); }
+.drow:last-child { border-bottom: 0; }
+.d-ico { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.d-ico svg { width: 17px; height: 17px; }
+.d-main { min-width: 0; }
+.d-main b { display: block; font-size: 13px; font-weight: 600; letter-spacing: -.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.d-main span { display: block; font-size: 11.5px; color: var(--label-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.ok { background: rgba(52, 199, 89, .15); color: var(--green-text); }
+.pill.info { background: rgba(0, 122, 255, .11); color: var(--blue-text); }
+.pill.warn { background: rgba(255, 149, 0, .15); color: var(--orange-text); }
+.pill.bad { background: rgba(255, 59, 48, .12); color: var(--red-text); }
+.pill.off { background: rgba(142, 142, 147, .16); color: #636366; }
+.drow .chev { color: #AEAEB2; width: 14px; height: 14px; }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 16px; border-top: .5px solid rgba(60, 60, 67, .12); font-size: 11.5px; color: var(--label-2); }
+.link { display: inline-flex; align-items: center; gap: 3px; border: 0; background: transparent; padding: 0; color: var(--blue-text); font-size: 12px; font-weight: 600; }
+.link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.link svg { width: 13px; height: 13px; }
+
+/* 右列 */
+.right-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.rlist { margin: 0; padding: 0; list-style: none; border-top: .5px solid rgba(60, 60, 67, .12); }
+.rrow { display: grid; grid-template-columns: 28px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 9px 16px; border-bottom: .5px solid rgba(60, 60, 67, .12); }
+.rrow:last-child { border-bottom: 0; }
+.rrow:hover { background: rgba(0, 0, 0, .022); }
+.r-ico { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; }
+.r-ico svg { width: 15px; height: 15px; }
+.r-main { min-width: 0; }
+.r-main b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r-main span { display: block; font-size: 11px; color: var(--label-2); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rrow .chev { color: #AEAEB2; width: 13px; height: 13px; }
+
+.dist-list { padding: 4px 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+.dist-row { display: flex; flex-direction: column; gap: 5px; }
+.dist-top { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; }
+.dist-top .nm { display: inline-flex; align-items: center; gap: 6px; color: var(--label); font-weight: 500; }
+.dist-top .nm i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dist-top .v { color: var(--label-2); font-variant-numeric: tabular-nums; }
+.dist-track { height: 6px; border-radius: 3px; background: rgba(120, 120, 128, .14); overflow: hidden; }
+.dist-track i { display: block; height: 100%; border-radius: 3px; }
+
+/* Toast */
+.toast-root { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 200; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.toast {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 80vw;
+  padding: 8px 14px; border-radius: 999px; color: var(--label); font-size: 12.5px; font-weight: 500;
+  background: rgba(255, 255, 255, .82); border: .5px solid rgba(0, 0, 0, .08);
+  -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .06);
+  opacity: 0; transform: translateY(6px) scale(.98); transition: opacity .2s ease, transform .2s ease;
+}
+.toast.show { opacity: 1; transform: none; }
+.toast .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); flex: none; }
+
+@media (max-width: 1080px) {
+  .mac-window { grid-template-columns: 200px minmax(0, 1fr); }
+  .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-main { grid-template-columns: minmax(0, 1fr); }
+  .search input { width: 170px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="mac-window">
+
+  <!-- 左侧边栏 -->
+  <aside class="side" aria-label="侧边导航">
+    <div class="lights" aria-hidden="true"><i class="red"></i><i class="yellow"></i><i class="green"></i></div>
+    <div class="side-brand">
+      <span class="app-ico" aria-hidden="true"><span data-ico="flask" data-size="18"></span></span>
+      <div><b>LabEquip</b><span>实验室设备管理</span></div>
+    </div>
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">工作台</div>
+      <button type="button" class="side-item active" data-nav="仪表盘"><span data-ico="dashboard" data-size="16"></span><span class="txt">仪表盘</span></button>
+      <button type="button" class="side-item" data-nav="设备台账"><span data-ico="flask" data-size="16"></span><span class="txt">设备台账</span><span class="n">17</span></button>
+      <button type="button" class="side-item" data-nav="借还记录"><span data-ico="borrow" data-size="16"></span><span class="txt">借还记录</span><span class="n warn">3</span></button>
+      <button type="button" class="side-item" data-nav="维护保养"><span data-ico="wrench" data-size="16"></span><span class="txt">维护保养</span><span class="n">1</span></button>
+      <div class="side-label">智能筛选</div>
+      <button type="button" class="side-item" data-nav="空闲可用"><span data-ico="checkCircle" data-size="16"></span><span class="txt">空闲可用</span><span class="n">12</span></button>
+      <button type="button" class="side-item" data-nav="借出中"><span data-ico="clock" data-size="16"></span><span class="txt">借出中</span><span class="n">3</span></button>
+      <button type="button" class="side-item" data-nav="校准提醒"><span data-ico="alert" data-size="16"></span><span class="txt">校准提醒</span><span class="n warn">4</span></button>
+    </nav>
+    <div class="side-bottom">
+      <div class="note"><span data-ico="shield" data-size="14"></span><p>数据仅保存在本机浏览器中，不会上传到网络。</p></div>
+      <div class="side-actions">
+        <button type="button" class="btn-side" data-demo="导出数据"><span data-ico="download" data-size="13"></span>导出</button>
+        <button type="button" class="btn-side" data-demo="重置演示"><span data-ico="reset" data-size="13"></span>重置</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 主区域 -->
+  <section class="main">
+    <header class="toolbar">
+      <div class="tb-left">
+        <button type="button" class="tb-icon" data-demo="显示/隐藏边栏" aria-label="显示或隐藏边栏" title="显示/隐藏边栏"><span data-ico="sidebar" data-size="17"></span></button>
+        <button type="button" class="tb-icon" data-demo="返回" aria-label="返回" title="返回"><span data-ico="chevronLeft" data-size="17"></span></button>
+        <button type="button" class="tb-icon" data-demo="前进" aria-label="前进" title="前进"><span data-ico="chevronRight" data-size="17"></span></button>
+      </div>
+      <label class="search">
+        <span data-ico="search" data-size="14"></span>
+        <input id="search" type="search" placeholder="搜索设备、编号、负责人" aria-label="搜索设备" autocomplete="off">
+      </label>
+      <div class="tb-right">
+        <button type="button" class="tb-icon" data-demo="通知" aria-label="通知" title="通知"><span data-ico="bell" data-size="17"></span><i class="dot" aria-hidden="true"></i></button>
+        <button type="button" class="tb-icon" data-demo="分享" aria-label="分享" title="分享"><span data-ico="share" data-size="17"></span></button>
+        <button type="button" class="btn btn-primary" data-demo="新增设备"><span data-ico="plus" data-size="14"></span>新增设备</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div class="page-head">
+        <div>
+          <h1>仪表盘</h1>
+          <p>实验室设备运行总览 · 2026年12月30日 周三 · 白班</p>
+        </div>
+        <span class="chip-soft"><span data-ico="clock" data-size="13"></span>更新于 15:20</span>
+      </div>
+
+      <!-- 统计卡 -->
+      <div class="stat-row">
+        <div class="stat">
+          <div class="stat-top"><span class="stat-ico i-blue"><span data-ico="box" data-size="15"></span></span></div>
+          <div class="stat-label">设备总数</div>
+          <div class="stat-val num">17<small>台</small></div>
+          <div class="stat-foot">资产总值 <b>¥191.7 万</b></div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-ico i-green"><span data-ico="checkCircle" data-size="15"></span></span></div>
+          <div class="stat-label">空闲可用</div>
+          <div class="stat-val num">12<small>台</small></div>
+          <div class="stat-foot">可用率 <b>71%</b> · 停用 1 台</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-ico i-indigo"><span data-ico="borrow" data-size="15"></span></span></div>
+          <div class="stat-label">借出使用中</div>
+          <div class="stat-val num">3<small>台</small></div>
+          <div class="stat-foot"><span class="danger">1 台已逾期未还</span></div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-ico i-orange"><span data-ico="wrench" data-size="15"></span></span></div>
+          <div class="stat-label">维修保养中</div>
+          <div class="stat-val num">1<small>台</small></div>
+          <div class="stat-foot">进行中任务 <b>1</b> 项</div>
+        </div>
+        <div class="stat">
+          <div class="stat-top"><span class="stat-ico i-red"><span data-ico="clock" data-size="15"></span></span></div>
+          <div class="stat-label">校准提醒</div>
+          <div class="stat-val num">4<small>台</small></div>
+          <div class="stat-foot"><span class="danger">1 台已逾期</span> · 30 天内到期</div>
+        </div>
+      </div>
+
+      <div class="grid-main">
+        <!-- 设备列表 -->
+        <section class="card" aria-label="设备列表">
+          <div class="card-head">
+            <div>
+              <h2>设备</h2>
+              <p>实验室仪器设备与当前状态</p>
+            </div>
+            <div class="segmented" id="seg" role="tablist" aria-label="按状态筛选设备">
+              <button type="button" class="active" data-filter="all" role="tab" aria-selected="true">全部 <span class="c">17</span></button>
+              <button type="button" data-filter="available" role="tab" aria-selected="false">空闲 <span class="c">12</span></button>
+              <button type="button" data-filter="borrowed" role="tab" aria-selected="false">借出 <span class="c">3</span></button>
+              <button type="button" data-filter="maintenance" role="tab" aria-selected="false">维修 <span class="c">1</span></button>
+            </div>
+          </div>
+          <ul class="dlist" id="dlist">
+            <li class="drow" data-status="available" data-text="高效液相色谱仪 sb-1001 分析仪器 张明远 a栋 302 分析室">
+              <span class="d-ico i-blue" aria-hidden="true"><span data-ico="flask" data-size="17"></span></span>
+              <div class="d-main"><b>高效液相色谱仪</b><span>SB-1001 · Agilent 1260 Infinity II · A栋 302 分析室</span></div>
+              <span class="pill ok">空闲可用</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="borrowed" data-text="气相色谱-质谱联用仪 sb-1002 分析仪器 张明远 a栋 302 分析室 李思雨">
+              <span class="d-ico i-blue" aria-hidden="true"><span data-ico="flask" data-size="17"></span></span>
+              <div class="d-main"><b>气相色谱-质谱联用仪</b><span>SB-1002 · 李思雨借用中 · 应还 2027-01-02</span></div>
+              <span class="pill info">借出中</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="available" data-text="电子分析天平 sb-1003 计量器具 周静 b栋 210 计量室">
+              <span class="d-ico i-orange" aria-hidden="true"><span data-ico="scale" data-size="17"></span></span>
+              <div class="d-main"><b>电子分析天平</b><span>SB-1003 · METTLER TOLEDO ME204 · B栋 210 计量室</span></div>
+              <span class="pill ok">空闲可用</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="maintenance" data-text="台式高速冷冻离心机 sb-1005 通用设备 王雪 a栋 105 样本处理室">
+              <span class="d-ico i-teal" aria-hidden="true"><span data-ico="box" data-size="17"></span></span>
+              <div class="d-main"><b>台式高速冷冻离心机</b><span>SB-1005 · 维修中 · 驱动轴承待更换 · A栋 105</span></div>
+              <span class="pill warn">维修保养</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="available" data-text="生物安全柜 sb-1007 安全防护 王雪 a栋 105 样本处理室 校准逾期">
+              <span class="d-ico i-purple" aria-hidden="true"><span data-ico="shield" data-size="17"></span></span>
+              <div class="d-main"><b>生物安全柜</b><span>SB-1007 · Thermo 1300 Series A2 · A栋 105 样本处理室</span></div>
+              <span class="pill bad">校准逾期</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="borrowed" data-text="倒置荧光显微镜 sb-1009 分析仪器 刘洋 a栋 108 细胞培养室 赵一鸣 逾期">
+              <span class="d-ico i-blue" aria-hidden="true"><span data-ico="flask" data-size="17"></span></span>
+              <div class="d-main"><b>倒置荧光显微镜</b><span>SB-1009 · 赵一鸣借用中 · 应还 2026-12-28（已逾期）</span></div>
+              <span class="pill info">借出中</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="available" data-text="移液器套装 sb-1012 计量器具 周静 b栋 210 计量室">
+              <span class="d-ico i-orange" aria-hidden="true"><span data-ico="scale" data-size="17"></span></span>
+              <div class="d-main"><b>移液器套装</b><span>SB-1012 · Eppendorf Research plus · B栋 210 计量室</span></div>
+              <span class="pill ok">空闲可用</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+            <li class="drow" data-status="borrowed" data-text="图形工作站 sb-1015 计算机类 林可 c栋 401 机房 吴桐">
+              <span class="d-ico i-indigo" aria-hidden="true"><span data-ico="grid" data-size="17"></span></span>
+              <div class="d-main"><b>图形工作站</b><span>SB-1015 · 吴桐借用中 · 应还 2027-01-05</span></div>
+              <span class="pill info">借出中</span>
+              <span class="chev" aria-hidden="true"><span data-ico="chevronRight" data-size="14"></span></span>
+            </li>
+          </ul>
+          <div class="card-foot">
+            <span id="listFoot">共 17 台设备 · 当前展示 8 条</span>
+            <button type="button" class="link" data-demo="查看全部设备">查看全部设备<span data-ico="chevronRight" data-size="13"></span></button>
+          </div>
+        </section>
+
+        <!-- 右列 -->
+        <div class="right-col">
+          <section class="card" aria-label="待办提醒">
+            <div class="card-head">
+              <div>
+                <h2>待办提醒<span class="cnt">7</span></h2>
+                <p>逾期借用、校准到期与维护计划</p>
+              </div>
+              <button type="button" class="link" data-demo="查看全部待办">全部</button>
+            </div>
+            <ul class="rlist">
+              <li class="rrow" data-demo="前往借还记录">
+                <span class="r-ico i-red" aria-hidden="true"><span data-ico="alert" data-size="15"></span></span>
+                <div class="r-main"><b>倒置荧光显微镜 · 借用逾期未还</b><span>赵一鸣 · 应还 2026-12-28，已逾期 2 天</span></div>
+                <span class="chev"><span data-ico="chevronRight" data-size="13"></span></span>
+              </li>
+              <li class="rrow" data-demo="前往设备台账">
+                <span class="r-ico i-red" aria-hidden="true"><span data-ico="clock" data-size="15"></span></span>
+                <div class="r-main"><b>生物安全柜 · 校准已过期</b><span>A栋 105 样本处理室 · 已逾期 4 天</span></div>
+                <span class="chev"><span data-ico="chevronRight" data-size="13"></span></span>
+              </li>
+              <li class="rrow" data-demo="前往设备台账">
+                <span class="r-ico i-orange" aria-hidden="true"><span data-ico="clock" data-size="15"></span></span>
+                <div class="r-main"><b>高效液相色谱仪 · 即将校准到期</b><span>12 天后到期（2027-01-11）</span></div>
+                <span class="chev"><span data-ico="chevronRight" data-size="13"></span></span>
+              </li>
+              <li class="rrow" data-demo="前往设备台账">
+                <span class="r-ico i-orange" aria-hidden="true"><span data-ico="clock" data-size="15"></span></span>
+                <div class="r-main"><b>电子分析天平 · 即将校准到期</b><span>25 天后到期（2027-01-24）</span></div>
+                <span class="chev"><span data-ico="chevronRight" data-size="13"></span></span>
+              </li>
+              <li class="rrow" data-demo="前往维护保养">
+                <span class="r-ico i-blue" aria-hidden="true"><span data-ico="wrench" data-size="15"></span></span>
+                <div class="r-main"><b>台式高速冷冻离心机 · 维修中</b><span>王建国 · 自 2026-12-28 开始</span></div>
+                <span class="chev"><span data-ico="chevronRight" data-size="13"></span></span>
+              </li>
+            </ul>
+          </section>
+
+          <section class="card" aria-label="设备状态分布">
+            <div class="card-head">
+              <div>
+                <h2>设备状态</h2>
+                <p>全部 17 台设备</p>
+              </div>
+            </div>
+            <div class="dist-list">
+              <div class="dist-row">
+                <div class="dist-top"><span class="nm"><i style="background:#34C759"></i>空闲可用</span><span class="v">12 台</span></div>
+                <div class="dist-track"><i style="width:70.6%;background:#34C759"></i></div>
+              </div>
+              <div class="dist-row">
+                <div class="dist-top"><span class="nm"><i style="background:#007AFF"></i>借出使用中</span><span class="v">3 台</span></div>
+                <div class="dist-track"><i style="width:17.6%;background:#007AFF"></i></div>
+              </div>
+              <div class="dist-row">
+                <div class="dist-top"><span class="nm"><i style="background:#FF9500"></i>维修保养中</span><span class="v">1 台</span></div>
+                <div class="dist-track"><i style="width:5.9%;background:#FF9500"></i></div>
+              </div>
+              <div class="dist-row">
+                <div class="dist-top"><span class="nm"><i style="background:#8E8E93"></i>已停用</span><span class="v">1 台</span></div>
+                <div class="dist-track"><i style="width:5.9%;background:#8E8E93"></i></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </section>
+</div>
+
+<div class="toast-root" id="toastRoot" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+  const ICONS = {
+    dashboard: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>',
+    flask: '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+    borrow: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    chevronRight: '<path d="m9 18 6-6-6-6"/>',
+    chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+    sidebar: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>',
+    share: '<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 16 14"/>',
+    checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.3 2.3 4.7-4.8"/>',
+    box: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+    shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1 1 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+    download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>',
+    reset: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    scale: '<path d="M12 3v18"/><path d="M5 7h14"/><path d="m5 7-3 7a4 4 0 0 0 6 0z"/><path d="m19 7-3 7a4 4 0 0 0 6 0z"/><path d="M8 21h8"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/>'
+  };
+  document.querySelectorAll('[data-ico]').forEach((el) => {
+    const p = ICONS[el.dataset.ico];
+    if (p) el.innerHTML = `<svg width="${Number(el.dataset.size) || 16}" height="${Number(el.dataset.size) || 16}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  });
+
+  /* 轻提示 */
+  const toastRoot = document.getElementById('toastRoot');
+  function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = `<i class="dot" aria-hidden="true"></i><span></span>`;
+    el.querySelector('span').textContent = msg;
+    toastRoot.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2200);
+  }
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-demo]');
+    if (t) toast(`演示页面：${t.dataset.demo} 未接入`);
+  });
+
+  /* 侧栏选中态 */
+  document.querySelectorAll('.side-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.classList.contains('active')) return;
+      toast(`演示页面：当前仅展示仪表盘，「${btn.dataset.nav}」未接入`);
+    });
+  });
+
+  /* 分段控件筛选设备 */
+  const seg = document.getElementById('seg');
+  const rows = Array.from(document.querySelectorAll('#dlist .drow'));
+  const foot = document.getElementById('listFoot');
+  const LABELS = { all: '全部', available: '空闲', borrowed: '借出', maintenance: '维修' };
+  function applyFilter(filter, keyword = '') {
+    const q = keyword.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach((row) => {
+      const okStatus = filter === 'all' || row.dataset.status === filter;
+      const okText = !q || row.dataset.text.toLowerCase().includes(q);
+      const show = okStatus && okText;
+      row.hidden = !show;
+      if (show) shown++;
+    });
+    foot.textContent = (filter === 'all' && !q)
+      ? '共 17 台设备 · 当前展示 8 条'
+      : `${q ? `搜索“${keyword.trim()}”` : `筛选：${LABELS[filter]}`} · 显示 ${shown} 条（共 17 台）`;
+  }
+  let currentFilter = 'all';
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-filter]');
+    if (!btn || btn.dataset.filter === currentFilter) return;
+    currentFilter = btn.dataset.filter;
+    seg.querySelectorAll('[data-filter]').forEach((b) => {
+      const on = b.dataset.filter === currentFilter;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    applyFilter(currentFilter, document.getElementById('search').value);
+  });
+  document.getElementById('search').addEventListener('input', (e) => applyFilter(currentFilter, e.target.value));
+})();
+</script>
+</body>
+</html>
